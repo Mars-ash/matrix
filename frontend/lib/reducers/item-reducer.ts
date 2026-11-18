@@ -162,6 +162,58 @@ export function reduceItems(next: AppState, state: AppState, action: AppAction):
       return next;
     }
 
+    case "INSERT_TRACKER_ITEMS": {
+      let project = next.projects.find((p) => p.id === action.project.id);
+      if (!project) {
+        project = {
+          id: action.project.id,
+          name: action.project.name,
+          customer: action.project.customer,
+          company: action.project.company,
+          isSystem: action.project.isSystem,
+          jos: [],
+        };
+        next.projects.push(project);
+      }
+
+      let jo = project.jos.find((j) => j.id === action.jo.id);
+      if (!jo) {
+        jo = {
+          id: action.jo.id,
+          joNumber: action.jo.joNumber,
+          product: action.jo.product,
+          type: action.jo.type,
+          categories: [],
+          activities: [],
+        };
+        project.jos.push(jo);
+      }
+
+      let category = jo.categories.find((c) => c.id === action.category.id);
+      if (!category) {
+        category = {
+          id: action.category.id,
+          label: action.category.label,
+          kind: action.category.kind,
+          isCustom: action.category.isCustom,
+          items: [],
+        };
+        jo.categories.push(category);
+      }
+
+      for (const item of action.items) {
+        const existingItem = category.items.find((i) => i.id === item.id);
+        if (!existingItem) {
+          category.items.push({
+            ...item,
+            controls: item.controls ?? [],
+          });
+        }
+      }
+
+      return next;
+    }
+
     case "UPDATE_ITEM": {
       const project = next.projects.find((p) => p.id === action.projectId);
       const jo = project?.jos.find((j) => j.id === action.joId);

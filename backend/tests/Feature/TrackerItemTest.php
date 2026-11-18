@@ -232,4 +232,86 @@ class TrackerItemTest extends TestCase
             ->assertStatus(422)
             ->assertJson(['message' => 'System project cannot be deleted.']);
     }
+
+    public function test_store_po_batch_success(): void
+    {
+        $response = $this->withHeader('Authorization', 'Bearer ' . $this->controllerToken)
+            ->postJson('/api/trackers/po/items', [
+                'supplier' => 'PT Cipta Baja Mandiri',
+                'poDate' => '2026-11-17',
+                'targetArrival' => '2026-11-25',
+                'items' => [
+                    [
+                        'no' => '1',
+                        'poNo' => 'PO/2026/XI/001',
+                        'description' => 'Main Punch Plate',
+                        'dimension' => '25x100x200',
+                        'material' => 'SKD11, S50C',
+                        'qty' => 2,
+                    ],
+                    [
+                        'no' => '2',
+                        'poNo' => 'PO/2026/XI/002',
+                        'description' => 'Standard Bolt M10',
+                        'dimension' => '', // Dimensi boleh kosong
+                        'material' => 'S50C',
+                        'qty' => 10,
+                    ],
+                ],
+            ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('message', '2 item(s) added to PO tracker.')
+            ->assertJsonCount(2, 'data.items');
+
+        $this->assertDatabaseHas('items', [
+            'description' => 'Main Punch Plate',
+            'material' => 'SKD11, S50C',
+            'qty' => 2,
+        ]);
+
+        $this->assertDatabaseHas('items', [
+            'description' => 'Standard Bolt M10',
+            'dimension' => '',
+            'material' => 'S50C',
+            'qty' => 10,
+        ]);
+
+        $this->assertDatabaseHas('po_trackings', [
+            'po_no' => 'PO/2026/XI/001',
+            'supplier' => 'PT Cipta Baja Mandiri',
+            'po_date' => '2026-11-17',
+            'target_arrival' => '2026-11-25',
+        ]);
+
+        $this->assertDatabaseHas('po_trackings', [
+            'po_no' => 'PO/2026/XI/002',
+            'supplier' => 'PT Cipta Baja Mandiri',
+            'po_date' => '2026-11-17',
+            'target_arrival' => '2026-11-25',
+        ]);
+    }
+
+    public function test_store_po_batch_validation(): void
+    {
+        $this->withHeader('Authorization', 'Bearer ' . $this->controllerToken)
+            ->postJson('/api/trackers/po/items', [
+                'items' => [
+                    ['qty' => -5], // invalid qty
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['items.0.qty']);
+    }
+
+    public function test_store_po_batch_requires_controller(): void
+    {
+        $this->withHeader('Authorization', 'Bearer ' . $this->viewerToken)
+            ->postJson('/api/trackers/po/items', [
+                'items' => [
+                    ['description' => 'Plate'],
+                ],
+            ])
+            ->assertStatus(403);
+    }
 }

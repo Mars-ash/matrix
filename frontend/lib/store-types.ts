@@ -418,6 +418,13 @@ export type AppAction =
       jo: Pick<JO, "id" | "joNumber" | "product" | "type">;
       category: Pick<Category, "id" | "label" | "kind" | "isCustom">;
       item: Item;
+    }
+  | {
+      type: "INSERT_TRACKER_ITEMS";
+      project: Pick<Project, "id" | "name" | "customer" | "company" | "isSystem">;
+      jo: Pick<JO, "id" | "joNumber" | "product" | "type">;
+      category: Pick<Category, "id" | "label" | "kind" | "isCustom">;
+      items: Item[];
     };
 
 // ---------------------------------------------------------------------------

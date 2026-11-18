@@ -271,6 +271,45 @@ export const api = {
     );
   },
 
+  async createPoTrackerBatch(payload: {
+    categoryId?: string;
+    kind?: CategoryKind;
+    poNo?: string;
+    supplier?: string;
+    poDate?: string;
+    targetArrival?: string;
+    items: Array<{
+      no?: string;
+      poNo?: string;
+      description: string;
+      dimension?: string;
+      material?: string;
+      qty?: number;
+      hrc?: string;
+    }>;
+  }): Promise<{
+    data: {
+      project: Project;
+      jo: JO;
+      category: Category;
+      items: Item[];
+    };
+    message: string;
+  }> {
+    return request<{
+      data: {
+        project: Project;
+        jo: JO;
+        category: Category;
+        items: Item[];
+      };
+      message: string;
+    }>(`/trackers/po/items`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
   async batchAddItems(
     categoryId: string,
     items: Array<{

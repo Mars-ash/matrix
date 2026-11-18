@@ -12,7 +12,7 @@ import { useAppDispatch, useAppState } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { PO_SUPPLIERS, type ControlStatus, type PoTracking } from "@/lib/types";
 import { api } from "@/lib/api-client";
-import { TrackerAddItemDialog } from "@/components/tracker-add-item-dialog";
+import { PoAddItemDialog } from "@/components/po-add-item-dialog";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
 import {
   collectPoTrackingRows,
@@ -800,10 +800,9 @@ function PoTrackerContent() {
         </div>
       </Dialog>
 
-      <TrackerAddItemDialog
+      <PoAddItemDialog
         open={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        tracker="po"
       />
     </AppShell>
   );

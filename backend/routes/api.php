@@ -70,6 +70,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/categories/{category}/items', [ItemController::class, 'store']);
         Route::post('/categories/{category}/items/batch', [ItemController::class, 'batchStore']);
         Route::post('/trackers/items', [TrackerItemController::class, 'store']);
+        Route::post('/trackers/po/items', [TrackerItemController::class, 'storePoBatch']);
 
         // OCR Vision AI (Protected & Rate-limited)
         Route::post('/categories/{category}/ocr-upload', [OcrController::class, 'upload'])->middleware('throttle:ocr');
