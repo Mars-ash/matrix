@@ -19,6 +19,14 @@ export class DashboardPage {
   }
 
   async openFirstJo() {
+    const expandAllBtn = this.page.getByRole("button", { name: "Buka Semua" });
+    await this.page
+      .locator("a[href*='/projects/'][href*='/jos/'], button:has-text('Buka Semua')")
+      .first()
+      .waitFor({ state: "visible" });
+    if (await expandAllBtn.isVisible()) {
+      await expandAllBtn.click();
+    }
     const joWithItems = this.page.locator("a[href*='/projects/'][href*='/jos/']").filter({ hasText: "126.110" });
     if (await joWithItems.count() > 0) {
       await joWithItems.first().click();

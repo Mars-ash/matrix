@@ -32,10 +32,10 @@ export default function DashboardPage() {
   const [deleteProjectTarget, setDeleteProjectTarget] = useState<Project | null>(null);
   const [editProjectTarget, setEditProjectTarget] = useState<Project | null>(null);
   const [deleteJoTarget, setDeleteJoTarget] = useState<{ projectId: string; jo: JO } | null>(null);
-  const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(new Set());
+  const [expandedProjectIds, setExpandedProjectIds] = useState<Set<string>>(new Set());
 
   const toggleProject = (projectId: string) => {
-    setCollapsedProjectIds((prev) => {
+    setExpandedProjectIds((prev) => {
       const next = new Set(prev);
       if (next.has(projectId)) {
         next.delete(projectId);
@@ -46,18 +46,6 @@ export default function DashboardPage() {
     });
   };
 
-  const isAllCollapsed =
-    projects.length > 0 &&
-    projects.every((p) => collapsedProjectIds.has(p.id));
-
-  const toggleAllProjects = () => {
-    if (isAllCollapsed) {
-      setCollapsedProjectIds(new Set());
-    } else {
-      setCollapsedProjectIds(new Set(projects.map((p) => p.id)));
-    }
-  };
-
   const totalArchivedJos = projects.flatMap((p) => p.jos).filter((j) => Boolean(j.finishDate)).length;
 
   const activeProjects = projects
@@ -66,6 +54,18 @@ export default function DashboardPage() {
       return { ...p, jos: activeJos, totalOriginalJos: p.jos.length };
     })
     .filter((p) => p.totalOriginalJos === 0 || p.jos.length > 0);
+
+  const isAllCollapsed =
+    activeProjects.length > 0 &&
+    activeProjects.every((p) => !expandedProjectIds.has(p.id));
+
+  const toggleAllProjects = () => {
+    if (isAllCollapsed) {
+      setExpandedProjectIds(new Set(activeProjects.map((p) => p.id)));
+    } else {
+      setExpandedProjectIds(new Set());
+    }
+  };
 
   const filteredProjects = activeProjects.map(p => {
     if (!searchQuery.trim()) return p;
@@ -197,7 +197,7 @@ export default function DashboardPage() {
 
       {/* Project sections */}
       {filteredProjects.map((project) => {
-        const isCollapsed = !searchQuery.trim() && collapsedProjectIds.has(project.id);
+        const isCollapsed = !searchQuery.trim() && !expandedProjectIds.has(project.id);
         return (
           <section key={project.id} style={{ marginBottom: isCollapsed ? 12 : 28 }}>
             <div
