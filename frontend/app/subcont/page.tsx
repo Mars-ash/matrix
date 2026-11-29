@@ -13,6 +13,7 @@ import { StatusSelect } from "@/components/status-select";
 import { TrackerTableSkeleton } from "@/components/skeleton-loader";
 import { TrackerAddItemDialog } from "@/components/tracker-add-item-dialog";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
+import { getCalendarDayDiff } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import {
   type SubcontRow,
@@ -28,14 +29,8 @@ const SUBCONT_STATUSES: ControlStatus[] = ["In Progress", "Done", "Problem"];
 function getNotification(targetDate?: string, subcontStatus?: string): { text: string; color: string; diffDays: number } | null {
   if (!targetDate || subcontStatus === "Done") return null;
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const target = new Date(targetDate);
-  target.setHours(0, 0, 0, 0);
-
-  const diffTime = target.getTime() - today.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  const diffDays = getCalendarDayDiff(targetDate);
+  if (diffDays === null) return null;
 
   if (diffDays < 0) {
     return { text: `Overdue ${Math.abs(diffDays)}d`, color: "var(--color-status-problem)", diffDays };

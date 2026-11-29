@@ -86,7 +86,7 @@ describe("PartnerManagementDialog Component", () => {
     const input = screen.getByPlaceholderText(/Ketik nama customer baru/i);
     await user.type(input, "PT Baru Mandiri");
 
-    const addBtn = screen.getByRole("button", { name: /\+ Add/i });
+    const addBtn = screen.getByRole("button", { name: /^Add$/i });
     await user.click(addBtn);
 
     expect(api.createPartner).toHaveBeenCalledWith({

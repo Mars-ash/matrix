@@ -1,4 +1,5 @@
 import type { Category, Control, ControlStatus, Item, JO, Project } from "./types";
+import { getCalendarDayDiff } from "./format";
 
 export interface PoTrackingRow {
   project: Project;
@@ -167,14 +168,8 @@ export function getPoTrackingDeadline(
 ): { state: "overdue" | "today" | "soon"; text: string; diffDays: number } | null {
   if (!targetArrival || arrivalStatus === "Done") return null;
 
-  const todayStart = new Date(today);
-  todayStart.setHours(0, 0, 0, 0);
-
-  const target = new Date(targetArrival);
-  target.setHours(0, 0, 0, 0);
-  if (Number.isNaN(target.getTime())) return null;
-
-  const diffDays = Math.ceil((target.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24));
+  const diffDays = getCalendarDayDiff(targetArrival, today);
+  if (diffDays === null) return null;
 
   if (diffDays < 0) {
     return { state: "overdue", text: `Overdue ${Math.abs(diffDays)}d`, diffDays };

@@ -6,6 +6,7 @@ import { useAppState } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import type { Project } from "@/lib/types";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
+import { getCalendarDayDiff } from "@/lib/format";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
 interface AppShellProps {
@@ -27,7 +28,6 @@ interface NotifItem {
 function buildNotifications(projects: Project[]): NotifItem[] {
   const results: NotifItem[] = [];
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
 
   for (const project of projects) {
     for (const jo of project.jos) {
@@ -36,14 +36,12 @@ function buildNotifications(projects: Project[]): NotifItem[] {
         for (const item of cat.items) {
           // 1. Subcont notifications
           if (item.isSubcont && item.arrivalTargetDate && item.subcontStatus !== "Done") {
-            const target = new Date(item.arrivalTargetDate);
-            target.setHours(0, 0, 0, 0);
-            const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+            const diffDays = getCalendarDayDiff(item.arrivalTargetDate, today);
 
             const supplierLabel = item.subcontSupplier ? ` · ${item.subcontSupplier}` : "";
             const href = `/subcont?item=${item.id}#subcont-item-${item.id}`;
 
-            if (diffDays < 0) {
+            if (diffDays !== null && diffDays < 0) {
               results.push({
                 id: `${item.id}-subcont`,
                 label: item.description,
@@ -65,7 +63,7 @@ function buildNotifications(projects: Project[]): NotifItem[] {
                 href,
                 subText: `${joLabel} · Subcont${supplierLabel}`,
               });
-            } else if (diffDays <= 3) {
+            } else if (diffDays !== null && diffDays <= 3) {
               results.push({
                 id: `${item.id}-subcont`,
                 label: item.description,
@@ -82,13 +80,11 @@ function buildNotifications(projects: Project[]): NotifItem[] {
           // 2. Material Arrival notifications
           for (const ctrl of item.controls) {
             if ((ctrl.process === "Arrival" || ctrl.process === "Material" || ctrl.process === "PO") && ctrl.targetDate && ctrl.status !== "Done") {
-              const target = new Date(ctrl.targetDate);
-              target.setHours(0, 0, 0, 0);
-              const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+              const diffDays = getCalendarDayDiff(ctrl.targetDate, today);
               const href = `/po-tracker?item=${item.id}#po-item-${item.id}`;
               const supplierInfo = ctrl.poTracking?.supplier ? ` · ${ctrl.poTracking.supplier}` : "";
 
-              if (diffDays < 0) {
+              if (diffDays !== null && diffDays < 0) {
                 results.push({
                   id: `${item.id}-${ctrl.process}`,
                   label: item.description,
@@ -110,7 +106,7 @@ function buildNotifications(projects: Project[]): NotifItem[] {
                   href,
                   subText: `${joLabel} · PO / Material${supplierInfo}`,
                 });
-              } else if (diffDays <= 3) {
+              } else if (diffDays !== null && diffDays <= 3) {
                 results.push({
                   id: `${item.id}-${ctrl.process}`,
                   label: item.description,

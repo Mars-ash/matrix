@@ -191,24 +191,27 @@ describe("PO tracking helpers", () => {
   });
 
   it("uses sibling Arrival completion to suppress target arrival warnings", () => {
+    const today = new Date(2026, 8, 1);
+
     expect(
-      getPoTrackingDeadline("2026-09-02", "Not Started", new Date("2026-09-01T00:00:00+07:00"))
+      getPoTrackingDeadline("2026-09-02", "Not Started", today)
     ).toEqual({ state: "soon", text: "H-1", diffDays: 1 });
 
     expect(
-      getPoTrackingDeadline("2026-09-02", "Done", new Date("2026-09-01T00:00:00+07:00"))
+      getPoTrackingDeadline("2026-09-02", "Done", today)
     ).toBeNull();
   });
 
   it("returns overdue, today, soon, and empty deadline states", () => {
-    const today = new Date("2026-09-01T00:00:00+07:00");
+    const today = new Date(2026, 8, 1);
+    const lateTonight = new Date(2026, 8, 1, 23, 59, 59);
 
     expect(getPoTrackingDeadline("2026-08-30", "In Progress", today)).toEqual({
       state: "overdue",
       text: "Overdue 2d",
       diffDays: -2,
     });
-    expect(getPoTrackingDeadline("2026-09-01", "In Progress", today)).toEqual({
+    expect(getPoTrackingDeadline("2026-09-01", "In Progress", lateTonight)).toEqual({
       state: "today",
       text: "Hari H",
       diffDays: 0,
