@@ -51,11 +51,12 @@ class TrackerItemService
         $item = $category->items()->create($payload);
 
         $processes = $category->kind === 'Part' ? self::PART_PROCESSES : self::COMPONENT_PROCESSES;
+        // Same default as ItemController::initControlsForItem.
         foreach ($processes as $proc) {
             Control::create([
                 'item_id' => $item->id,
                 'process' => $proc,
-                'status' => in_array($proc, ['Material', 'PO', 'Arrival'], true) ? 'Not Started' : '-',
+                'status' => 'Not Started',
                 'notes' => '',
             ]);
         }

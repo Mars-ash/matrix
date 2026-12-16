@@ -329,14 +329,17 @@ export default function JoDetailPage({ params }: PageProps) {
         onSuccess={() => setSelectedItemIds([])}
       />
 
-      <JoBulkStatusDialog
-        open={activeBulkModal === "status"}
-        onClose={() => setActiveBulkModal(null)}
-        projectId={projectId}
-        joId={joId}
-        selectedItemIds={selectedItemIds}
-        onSuccess={() => setSelectedItemIds([])}
-      />
+      {/* Mounted only while open, so every bulk change starts from an empty process choice. */}
+      {activeBulkModal === "status" && (
+        <JoBulkStatusDialog
+          open
+          onClose={() => setActiveBulkModal(null)}
+          projectId={projectId}
+          joId={joId}
+          selectedItemIds={selectedItemIds}
+          onSuccess={() => setSelectedItemIds([])}
+        />
+      )}
 
       <JoSubcontDialog
         open={activeBulkModal === "subcont" || singleSubcontItem !== null}
