@@ -180,6 +180,12 @@ class ApiTest extends TestCase
         $itemResponse->assertStatus(201)
             ->assertJsonPath('data.description', 'Top Plate')
             ->assertJsonCount(7, 'data.controls'); // 7 default processes for Part
+
+        // Every process starts Not Started; the admin marks the unused ones "-".
+        $this->assertSame(
+            array_fill(0, 7, 'Not Started'),
+            array_column($itemResponse->json('data.controls'), 'status')
+        );
     }
 
     public function test_batch_store_items(): void

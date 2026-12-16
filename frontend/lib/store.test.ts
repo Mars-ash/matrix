@@ -260,12 +260,8 @@ describe("ADD_ITEM", () => {
     const newItem = updatedCat.items.find((i) => i.description === "New Part");
     expect(newItem).toBeDefined();
     expect(newItem!.controls).toHaveLength(7); // Part = 7 processes
-    const mtl = newItem!.controls.find((c) => c.process === "Material")!;
-    const arr = newItem!.controls.find((c) => c.process === "Arrival")!;
-    expect(mtl.status).toBe("Not Started");
-    expect(arr.status).toBe("Not Started");
-    const others = newItem!.controls.filter((c) => c.process !== "Material" && c.process !== "Arrival");
-    expect(others.every((c) => c.status === "-")).toBe(true);
+    // Every process starts Not Started; the admin marks unused ones "-" (so progress is never overstated).
+    expect(newItem!.controls.every((c) => c.status === "Not Started")).toBe(true);
   });
 
   it("adds an item with 2 controls to a Component category", () => {
