@@ -44,7 +44,7 @@ export function StatusSelect({
 
   const handleConfirmProblem = useCallback(() => {
     if (!problemNotes.trim()) {
-      setNotesError("Notes are required when setting status to Problem.");
+      setNotesError("Catatan wajib diisi kalau status Problem.");
       return;
     }
     onChange("Problem", problemNotes.trim());

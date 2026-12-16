@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppState } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
+import { useProjectsReload } from "@/lib/projects-reload";
 import type { Project } from "@/lib/types";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
 import { getCalendarDayDiff } from "@/lib/format";
@@ -170,7 +171,8 @@ function NotificationBell() {
           display: "flex",
           alignItems: "center",
         }}
-        title="Notifications"
+        title="Notifikasi"
+        aria-label="Notifikasi"
       >
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 2a5 5 0 0 0-5 5c0 4-2 5-2 5h14s-2-1-2-5a5 5 0 0 0-5-5" />
@@ -206,7 +208,7 @@ function NotificationBell() {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span>Notifications</span>
+              <span>Notifikasi</span>
               {notifications.length > 0 && (
                 <span style={{ fontWeight: 500, color: "var(--color-text-muted)", fontSize: 11 }}>
                   ({notifications.length})
@@ -423,6 +425,28 @@ function NotificationBell() {
   );
 }
 
+function LoadErrorBanner() {
+  const { projects, loadError } = useAppState();
+  const { reload, isReloading } = useProjectsReload();
+  if (!loadError) return null;
+
+  const hasCachedData = projects.length > 0;
+
+  return (
+    <div className="load-error-banner" role="alert">
+      <div className="load-error-banner-text">
+        <strong>Gagal memuat data dari server.</strong>{" "}
+        {hasCachedData
+          ? "Yang tampil sekarang data terakhir yang tersimpan di perangkat ini, jadi bisa saja belum yang terbaru."
+          : "Cek koneksi jaringan atau pastikan server MATRIX sedang menyala."}
+      </div>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={reload} disabled={isReloading}>
+        {isReloading ? "Memuat..." : "Coba lagi"}
+      </button>
+    </div>
+  );
+}
+
 export function AppShell({ children, breadcrumbs }: AppShellProps) {
   const { user, role, logout, isLoading } = useAuth();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -468,7 +492,7 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
                 setIsSigningOut(true);
                 logout();
               }}
-              title="Sign Out"
+              title="Keluar"
               style={{
                 background: "none",
                 border: "none",
@@ -484,7 +508,7 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
               }}
               onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text-muted)")}
             >
-              {isSigningOut ? "Signing out..." : "Sign Out"}
+              {isSigningOut ? "Keluar..." : "Keluar"}
             </button>
           </div>
         </div>
@@ -492,6 +516,7 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
 
       {/* Main */}
       <main className="main-content">
+        <LoadErrorBanner />
         {breadcrumbs && breadcrumbs.length > 1 && (
           <nav className="breadcrumbs" aria-label="Breadcrumb">
             {breadcrumbs.map((crumb, i) => (

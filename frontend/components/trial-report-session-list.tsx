@@ -3,10 +3,10 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   deriveTrialSessionStatus,
-  formatDateDDMMYYYY,
   hasUnpublishedTrialChanges,
 } from "@/lib/trial-report";
 import type { TrialSession } from "@/lib/types";
+import { formatDisplayDate } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 
 interface TrialReportSessionListProps {
@@ -136,7 +136,7 @@ export function TrialReportSessionList({
                         whiteSpace: "nowrap",
                       }}
                     >
-                      {formatDateDDMMYYYY(session.trialDate)} · {(session.findings ?? []).length} temuan
+                      {formatDisplayDate(session.trialDate)} · {(session.findings ?? []).length} temuan
                     </div>
                   </div>
                 </div>

@@ -178,7 +178,7 @@ export function JoCard({ jo, projectId, projectName, customer, onDelete }: JoCar
                 borderRadius: "var(--radius-sm)",
               }}
             >
-              {problems} problem{problems > 1 ? "s" : ""}
+              {problems} problem
             </span>
           )}
         </div>

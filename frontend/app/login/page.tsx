@@ -186,7 +186,7 @@ export default function LoginPage() {
               gap: 8,
             }}
           >
-            {loading ? "Memproses..." : "Sign In"}
+            {loading ? "Memproses..." : "Masuk"}
           </button>
         </form>
       </div>

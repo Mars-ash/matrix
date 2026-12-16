@@ -157,7 +157,7 @@ export function JoCreateDialog({ open, onClose, projectId, onCreated }: JoCreate
       title="Create New JO"
       footer={
         <>
-          <button className="btn btn-secondary" onClick={() => { reset(); onClose(); }}>Cancel</button>
+          <button className="btn btn-secondary" onClick={() => { reset(); onClose(); }}>Batal</button>
           <button className="btn btn-primary" onClick={handleSubmit}>Create JO</button>
         </>
       }

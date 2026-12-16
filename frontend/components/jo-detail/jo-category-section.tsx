@@ -246,7 +246,7 @@ export function JoCategorySection({
               whiteSpace: "nowrap",
             }}
           >
-            Last Updated:{" "}
+            Terakhir diperbarui:{" "}
             <span style={{ fontWeight: 600, color: "var(--color-text-secondary)" }}>
               {categoryLastUpdated(cat)}
             </span>
@@ -269,7 +269,7 @@ export function JoCategorySection({
               onClick={() => onAddData(cat.id)}
               style={{ fontSize: 11, padding: "4px 8px" }}
             >
-              + Add Data
+              + Tambah Data
             </button>
           )}
         </div>

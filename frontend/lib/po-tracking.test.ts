@@ -3,6 +3,7 @@ import type { Item, Project } from "./types";
 import {
   collectPoTrackingRows,
   filterPoTrackingRows,
+  getMissingPoFields,
   getPoTrackingDeadline,
   isItemPoSent,
   isPoRowArchived,
@@ -369,5 +370,25 @@ describe("PO tracking helpers", () => {
       };
       expect(isItemPoSent(item, "Part")).toBe(false);
     });
+  });
+});
+
+describe("getMissingPoFields", () => {
+  const complete = { status: "In Progress" as const, supplier: "MISUMI", poNo: "PO-1", targetArrival: "2026-12-20" };
+
+  it("returns nothing for a complete row", () => {
+    expect(getMissingPoFields(complete)).toEqual([]);
+  });
+
+  it("lists every empty required field in display order", () => {
+    expect(getMissingPoFields({ ...complete, supplier: "  ", poNo: "", targetArrival: "" })).toEqual([
+      "Supplier",
+      "No. PO",
+      "Target Arrival",
+    ]);
+  });
+
+  it("does not nag about finished rows", () => {
+    expect(getMissingPoFields({ status: "Done", supplier: "", poNo: "", targetArrival: "" })).toEqual([]);
   });
 });

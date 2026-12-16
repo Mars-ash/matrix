@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { useAppState, useAppDispatch } from "@/lib/store";
+import { LOAD_FAILED_TITLE, LOAD_FAILED_DESCRIPTION } from "@/lib/projects-reload";
 import type { Item, Project, JO, Category, Control, ControlStatus } from "@/lib/types";
 import { SUBCONT_SUPPLIERS } from "@/lib/types";
 import { api } from "@/lib/api-client";
@@ -12,13 +13,17 @@ import { Dialog } from "@/components/dialog";
 import { StatusSelect } from "@/components/status-select";
 import { TrackerTableSkeleton } from "@/components/skeleton-loader";
 import { TrackerAddItemDialog } from "@/components/tracker-add-item-dialog";
+import { TrackerCard, TrackerEditButton } from "@/components/tracker-card";
+import { TrackerEditDialog, type TrackerEditValues } from "@/components/tracker-edit-dialog";
+import { useIsMobile } from "@/lib/use-is-mobile";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
-import { getCalendarDayDiff } from "@/lib/format";
+import { formatDisplayDate, getCalendarDayDiff } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import {
   type SubcontRow,
   collectSubcontRows,
   isSubcontArchived,
+  getMissingSubcontFields,
 } from "@/lib/subcont-tracking";
 
 type GroupMode = "none" | "jo" | "supplier";
@@ -43,18 +48,12 @@ function getNotification(targetDate?: string, subcontStatus?: string): { text: s
   return null;
 }
 
-function formatDate(isoString?: string) {
-  if (!isoString) return "-";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
 
 function SubcontTrackingContent() {
-  const { projects, isHydrated } = useAppState();
+  const { projects, isHydrated, loadError } = useAppState();
   const dispatch = useAppDispatch();
   const searchParams = useSearchParams();
-  const { isController, isViewer } = useAuth();
+  const { isController } = useAuth();
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -112,8 +111,9 @@ function SubcontTrackingContent() {
     }
   }, [searchParams]);
 
-  const [editingNotesRow, setEditingNotesRow] = useState<SubcontRow | null>(null);
-  const [notesTemp, setNotesTemp] = useState("");
+  const [editingRow, setEditingRow] = useState<SubcontRow | null>(null);
+  const [viewingNotesRow, setViewingNotesRow] = useState<SubcontRow | null>(null);
+  const isMobile = useIsMobile();
 
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
   const [isBulkStatusOpen, setIsBulkStatusOpen] = useState(false);
@@ -223,6 +223,78 @@ function SubcontTrackingContent() {
   });
 
   // Table Renderer helper
+  const handleSaveEdit = (values: TrackerEditValues) => {
+    if (!editingRow) return;
+    const row = editingRow;
+    dispatch({
+      type: "UPDATE_ITEM_SUBCONT",
+      projectId: row.project.id,
+      joId: row.jo.id,
+      categoryId: row.category.id,
+      itemId: row.item.id,
+      isSubcont: true,
+      subcontSupplier: values.supplier,
+      arrivalTargetDate: values.targetArrival,
+      subcontNotes: values.notes,
+      qty: values.qty !== (row.item.qty ?? 1) ? values.qty : undefined,
+    });
+    setEditingRow(null);
+  };
+
+  const getProcessName = (row: SubcontRow) =>
+    row.item.subcontProcess || row.item.controls.find((c) => c.status === "In Progress SC")?.process || "";
+
+  const renderJoLink = (row: SubcontRow) =>
+    row.project.isSystem ? (
+      <span style={{ color: "var(--color-text-muted)" }}>{UNASSIGNED_JO_LABEL}</span>
+    ) : (
+      <Link
+        href={`/projects/${row.project.id}/jos/${row.jo.id}`}
+        style={{ color: "var(--color-accent)", textDecoration: "none", fontWeight: 600 }}
+      >
+        {row.jo.joNumber}
+      </Link>
+    );
+
+  const renderStatus = (row: SubcontRow) => (
+    <StatusSelect
+      value={(row.item.subcontStatus as ControlStatus) || "In Progress"}
+      notes={row.item.subcontNotes || ""}
+      allowedStatuses={SUBCONT_STATUSES}
+      onChange={(status, problemNotes) => {
+        dispatch({
+          type: "UPDATE_ITEM_SUBCONT",
+          projectId: row.project.id,
+          joId: row.jo.id,
+          categoryId: row.category.id,
+          itemId: row.item.id,
+          isSubcont: true,
+          subcontStatus: status as "In Progress" | "Done" | "Problem",
+          subcontNotes: status === "Problem" ? problemNotes.trim() : (row.item.subcontNotes || ""),
+        });
+      }}
+    />
+  );
+
+  const renderRowAction = (row: SubcontRow, missing: string[]) => {
+    if (isController) {
+      return <TrackerEditButton itemLabel={row.item.description} missing={missing} onClick={() => setEditingRow(row)} />;
+    }
+    if (!row.item.subcontNotes) return null;
+    return (
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        onClick={() => setViewingNotesRow(row)}
+        aria-label={`Lihat catatan untuk ${row.item.description}`}
+      >
+        Catatan
+      </button>
+    );
+  };
+
+  const renderEmptyCell = () => <span className="tracker-cell-empty">—</span>;
+
   const renderTable = (rows: SubcontRow[]) => {
     const isAllSelected = rows.length > 0 && rows.every((r) => selectedItemIds.has(r.item.id));
 
@@ -244,13 +316,15 @@ function SubcontTrackingContent() {
               )}
               <th className="th-tracker-jo">JO</th>
               <th className="th-tracker-item">Item</th>
-              <th style={{ minWidth: 60, textAlign: "center" }}>Qty</th>
+              <th style={{ minWidth: 50, textAlign: "center" }}>Qty</th>
               <th style={{ minWidth: 120 }}>Supplier</th>
               <th style={{ minWidth: 90, textAlign: "center" }}>Proses</th>
-              <th style={{ minWidth: 110, textAlign: "center" }}>Delivery</th>
-              <th className="col-date" style={{ minWidth: 165, textAlign: "center" }}>Target Arrival</th>
+              <th style={{ minWidth: 90, textAlign: "center" }}>Delivery</th>
+              <th className="col-date" style={{ minWidth: 120, textAlign: "center" }}>Target Arrival</th>
               <th style={{ minWidth: 125, textAlign: "center" }}>Status</th>
-              <th style={{ width: 50, textAlign: "center" }}>Notes</th>
+              <th style={{ width: 96, textAlign: "center" }}>
+                <span className="sr-only">Aksi</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -258,6 +332,7 @@ function SubcontTrackingContent() {
               const notif = getNotification(row.item.arrivalTargetDate, row.item.subcontStatus);
               const isDone = row.item.subcontStatus === "Done";
               const isSelected = selectedItemIds.has(row.item.id);
+              const missing = getMissingSubcontFields(row.item);
 
               return (
                 <tr
@@ -277,159 +352,38 @@ function SubcontTrackingContent() {
                       />
                     </td>
                   )}
-                  {/* JO */}
-                  <td className="td-tracker-jo">
-                    {row.project.isSystem ? (
-                      <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>{UNASSIGNED_JO_LABEL}</span>
-                    ) : (
-                      <Link
-                        href={`/projects/${row.project.id}/jos/${row.jo.id}`}
-                        style={{ color: "var(--color-accent)", textDecoration: "none", fontWeight: 600, fontSize: 13 }}
-                      >
-                        {row.jo.joNumber}
-                      </Link>
-                    )}
+                  <td className="td-tracker-jo" style={{ fontSize: 13 }}>
+                    {renderJoLink(row)}
                   </td>
-
-                  {/* Item */}
                   <td className="td-tracker-item">
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{row.item.description}</div>
                     <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>No. {row.item.no}</div>
-                  </td>
-
-                  {/* Qty */}
-                  <td style={{ textAlign: "center" }}>
-                    {isViewer ? (
-                      <span style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text)" }}>
-                        {row.item.qty ?? 1}
-                      </span>
-                    ) : (
-                      <input
-                        type="number"
-                        className="input"
-                        style={{
-                          fontSize: 12,
-                          padding: "4px 6px",
-                          width: 55,
-                          textAlign: "center",
-                          display: "inline-block",
-                          margin: "0 auto",
-                        }}
-                        min={1}
-                        value={row.item.qty ?? 1}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value, 10);
-                          dispatch({
-                            type: "UPDATE_ITEM_SUBCONT",
-                            projectId: row.project.id,
-                            joId: row.jo.id,
-                            categoryId: row.category.id,
-                            itemId: row.item.id,
-                            isSubcont: true,
-                            qty: isNaN(val) ? 1 : val,
-                          });
-                        }}
-                      />
+                    {row.item.subcontNotes && (
+                      <div className="tracker-cell-notes" title={row.item.subcontNotes}>
+                        Catatan: {row.item.subcontNotes}
+                      </div>
                     )}
                   </td>
-
-                  {/* Supplier */}
-                  <td>
-                    {isViewer ? (
-                      <span style={{ fontSize: 12, color: row.item.subcontSupplier ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                        {row.item.subcontSupplier || "—"}
-                      </span>
-                    ) : (
-                      <select
-                        className="select"
-                        style={{
-                          fontSize: 12,
-                          padding: "4px 22px 4px 8px",
-                          minWidth: 110,
-                          width: "100%",
-                        }}
-                        value={row.item.subcontSupplier || ""}
-                        onChange={(e) => {
-                          dispatch({
-                            type: "UPDATE_ITEM_SUBCONT",
-                            projectId: row.project.id,
-                            joId: row.jo.id,
-                            categoryId: row.category.id,
-                            itemId: row.item.id,
-                            isSubcont: true,
-                            subcontSupplier: e.target.value,
-                          });
-                        }}
-                      >
-                        <option value="">—</option>
-                        {row.item.subcontSupplier && !scSuppliers.includes(row.item.subcontSupplier) && (
-                          <option value={row.item.subcontSupplier}>{row.item.subcontSupplier}</option>
-                        )}
-                        {scSuppliers.map((sup) => (
-                          <option key={sup} value={sup}>
-                            {sup}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-
-                  {/* Proses (auto) */}
+                  <td style={{ textAlign: "center", fontSize: 12, fontWeight: 500 }}>{row.item.qty ?? 1}</td>
+                  <td style={{ fontSize: 12 }}>{row.item.subcontSupplier || renderEmptyCell()}</td>
                   <td style={{ textAlign: "center", fontSize: 12, fontWeight: 500 }}>
-                    {row.item.subcontProcess ||
-                      row.item.controls.find((c) => c.status === "In Progress SC")?.process ||
-                      "-"}
+                    {getProcessName(row) || renderEmptyCell()}
                   </td>
-
-                  {/* Delivery */}
-                  <td style={{ textAlign: "center", fontSize: 12, minWidth: 110 }}>
-                    {row.item.subcontDispatchDate ? formatDate(row.item.subcontDispatchDate) : "-"}
+                  <td style={{ textAlign: "center", fontSize: 12 }}>
+                    {row.item.subcontDispatchDate ? formatDisplayDate(row.item.subcontDispatchDate) : renderEmptyCell()}
                   </td>
-
-                  {/* Target Arrival */}
-                  <td className="col-date" style={{ textAlign: "center", minWidth: 165 }}>
-                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, width: "100%" }}>
-                      {isViewer ? (
-                        <span style={{ fontSize: 12, fontWeight: 500, color: row.item.arrivalTargetDate ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                          {row.item.arrivalTargetDate ? formatDate(row.item.arrivalTargetDate) : "—"}
-                        </span>
-                      ) : (
-                        <input
-                          type="date"
-                          className="input"
-                          style={{
-                            padding: "4px 8px",
-                            fontSize: 12,
-                            textAlign: "center",
-                            width: "100%",
-                            maxWidth: 130,
-                            margin: "0 auto",
-                            display: "block",
-                          }}
-                          value={row.item.arrivalTargetDate || ""}
-                          onChange={(e) => {
-                            dispatch({
-                              type: "UPDATE_ITEM_SUBCONT",
-                              projectId: row.project.id,
-                              joId: row.jo.id,
-                              categoryId: row.category.id,
-                              itemId: row.item.id,
-                              isSubcont: true,
-                              arrivalTargetDate: e.target.value,
-                            });
-                          }}
-                        />
-                      )}
+                  <td className="col-date" style={{ textAlign: "center", fontSize: 12 }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+                      <span style={{ fontWeight: 500 }}>
+                        {row.item.arrivalTargetDate ? formatDisplayDate(row.item.arrivalTargetDate) : renderEmptyCell()}
+                      </span>
                       {notif && (
                         <span
+                          className="tracker-deadline-chip"
                           style={{
-                            fontSize: 10,
-                            fontWeight: 700,
+                            marginLeft: 0,
                             color: notif.color,
                             background: `color-mix(in srgb, ${notif.color} 12%, transparent)`,
-                            padding: "1px 6px",
-                            borderRadius: 3,
-                            whiteSpace: "nowrap",
                           }}
                         >
                           {notif.text}
@@ -437,98 +391,8 @@ function SubcontTrackingContent() {
                       )}
                     </div>
                   </td>
-
-                  {/* Status */}
-                  <td style={{ textAlign: "center", minWidth: 125 }}>
-                    <StatusSelect
-                      value={(row.item.subcontStatus as ControlStatus) || "In Progress"}
-                      notes={row.item.subcontNotes || ""}
-                      allowedStatuses={SUBCONT_STATUSES}
-                      onChange={(status, problemNotes) => {
-                        dispatch({
-                          type: "UPDATE_ITEM_SUBCONT",
-                          projectId: row.project.id,
-                          joId: row.jo.id,
-                          categoryId: row.category.id,
-                          itemId: row.item.id,
-                          isSubcont: true,
-                          subcontStatus: status as "In Progress" | "Done" | "Problem",
-                          subcontNotes: status === "Problem" ? problemNotes.trim() : (row.item.subcontNotes || ""),
-                        });
-                      }}
-                    />
-                  </td>
-
-                  {/* Notes */}
-                  <td style={{ textAlign: "center" }}>
-                    {isViewer ? (
-                      row.item.subcontNotes ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingNotesRow(row);
-                            setNotesTemp(row.item.subcontNotes || "");
-                          }}
-                          title={`Lihat catatan: ${row.item.subcontNotes}`}
-                          style={{
-                            background: "none",
-                            border: "none",
-                            cursor: "pointer",
-                            padding: "4px 6px",
-                            borderRadius: 4,
-                            color: "var(--color-accent)",
-                            fontSize: 14,
-                            lineHeight: 1,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                          aria-label={`Lihat catatan untuk ${row.item.description}`}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                            <polyline points="14 2 14 8 20 8" />
-                            <line x1="16" y1="13" x2="8" y2="13" />
-                            <line x1="16" y1="17" x2="8" y2="17" />
-                          </svg>
-                        </button>
-                      ) : (
-                        <span style={{ color: "var(--color-text-muted)", fontSize: 12 }}>—</span>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingNotesRow(row);
-                          setNotesTemp(row.item.subcontNotes || "");
-                        }}
-                        title={
-                          row.item.subcontNotes
-                            ? `Catatan: ${row.item.subcontNotes}`
-                            : "Tambah catatan"
-                        }
-                        style={{
-                          background: "none",
-                          border: "none",
-                          cursor: "pointer",
-                          padding: "4px 6px",
-                          borderRadius: 4,
-                          color: row.item.subcontNotes ? "var(--color-accent)" : "var(--color-text-muted)",
-                          fontSize: 14,
-                          lineHeight: 1,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                        aria-label={`Catatan untuk ${row.item.description}`}
-                      >
-                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M13.5 2.5l-1-1-9 9-.5 2.5 2.5-.5 9-9z" />
-                          <path d="M11 3l2 2" />
-                        </svg>
-                      </button>
-                    )}
-                  </td>
+                  <td style={{ textAlign: "center", minWidth: 125 }}>{renderStatus(row)}</td>
+                  <td style={{ textAlign: "center" }}>{renderRowAction(row, missing)}</td>
                 </tr>
               );
             })}
@@ -538,19 +402,69 @@ function SubcontTrackingContent() {
     );
   };
 
+  const renderCards = (rows: SubcontRow[]) => {
+    const isAllSelected = rows.length > 0 && rows.every((r) => selectedItemIds.has(r.item.id));
+
+    return (
+      <div className="tracker-card-list">
+        {isController && (
+          <label className="tracker-card-selectall">
+            <input type="checkbox" checked={isAllSelected} onChange={() => toggleSelectAll(rows)} />
+            Pilih semua ({rows.length})
+          </label>
+        )}
+        {rows.map((row) => {
+          const notif = getNotification(row.item.arrivalTargetDate, row.item.subcontStatus);
+          const missing = getMissingSubcontFields(row.item);
+
+          return (
+            <TrackerCard
+              key={row.item.id}
+              id={`subcont-item-${row.item.id}`}
+              title={row.item.description}
+              jo={renderJoLink(row)}
+              meta={`No. ${row.item.no} · Qty ${row.item.qty ?? 1}`}
+              fields={[
+                { label: "Supplier", value: row.item.subcontSupplier },
+                { label: "Proses", value: getProcessName(row) },
+                { label: "Delivery", value: row.item.subcontDispatchDate ? formatDisplayDate(row.item.subcontDispatchDate) : "" },
+              ]}
+              target={row.item.arrivalTargetDate ? formatDisplayDate(row.item.arrivalTargetDate) : ""}
+              deadline={notif ? { text: notif.text, color: notif.color } : null}
+              notes={row.item.subcontNotes}
+              missing={isController ? missing : []}
+              status={renderStatus(row)}
+              action={renderRowAction(row, missing)}
+              highlighted={highlightedItemId === row.item.id}
+              dimmed={row.item.subcontStatus === "Done"}
+              selected={selectedItemIds.has(row.item.id)}
+              onToggleSelect={isController ? () => toggleSelectRow(row.item.id) : undefined}
+            />
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderRows = (rows: SubcontRow[]) => (isMobile ? renderCards(rows) : renderTable(rows));
+
   // Grouping builders
   const renderGroupedContent = () => {
+    if (sortedRows.length === 0 && loadError && projects.length === 0) {
+      return <EmptyState title={LOAD_FAILED_TITLE} description={LOAD_FAILED_DESCRIPTION} />;
+    }
+
     if (sortedRows.length === 0) {
       return (
         <EmptyState
-          title="No subcont items"
-          description={searchQuery ? "Try adjusting your search." : "Set a process to 'In Progress SC' to track it here."}
+          title={searchQuery ? "Tidak ada item yang cocok" : "Belum ada item subcont"}
+          description={searchQuery ? "Coba kata kunci lain." : "Ubah status proses part jadi \u201cIn Progress SC\u201d supaya muncul di sini."}
         />
       );
     }
 
     if (groupMode === "none") {
-      return renderTable(sortedRows);
+      return renderRows(sortedRows);
     }
 
     if (groupMode === "jo") {
@@ -590,7 +504,7 @@ function SubcontTrackingContent() {
                 </div>
                 <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{grp.rows.length} part</span>
               </div>
-              {renderTable(grp.rows)}
+              {renderRows(grp.rows)}
             </div>
           ))}
         </div>
@@ -628,7 +542,7 @@ function SubcontTrackingContent() {
                 </div>
                 <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{rows.length} part</span>
               </div>
-              {renderTable(rows)}
+              {renderRows(rows)}
             </div>
           ))}
         </div>
@@ -753,7 +667,8 @@ function SubcontTrackingContent() {
 
           <input
             className="input"
-            placeholder="Search..."
+            placeholder="Cari..."
+            aria-label="Cari item subcont"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ width: 170, fontSize: 12, padding: "4px 8px" }}
@@ -764,71 +679,54 @@ function SubcontTrackingContent() {
       {/* Content */}
       {renderGroupedContent()}
 
-      {/* Notes dialog */}
+      {/* Read-only notes dialog (viewers) */}
       <Dialog
-        open={!!editingNotesRow}
-        onClose={() => setEditingNotesRow(null)}
-        title={isViewer ? "Lihat Catatan Subcont" : "Subcont Notes"}
+        open={!!viewingNotesRow}
+        onClose={() => setViewingNotesRow(null)}
+        title="Catatan Subcont"
         footer={
-          <>
-            <button className="btn btn-secondary" onClick={() => setEditingNotesRow(null)}>
-              {isViewer ? "Tutup" : "Cancel"}
-            </button>
-            {isController && (
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  if (editingNotesRow) {
-                    dispatch({
-                      type: "UPDATE_ITEM_SUBCONT",
-                      projectId: editingNotesRow.project.id,
-                      joId: editingNotesRow.jo.id,
-                      categoryId: editingNotesRow.category.id,
-                      itemId: editingNotesRow.item.id,
-                      isSubcont: true,
-                      subcontNotes: notesTemp,
-                    });
-                    setEditingNotesRow(null);
-                  }
-                }}
-              >
-                Save
-              </button>
-            )}
-          </>
+          <button className="btn btn-secondary" onClick={() => setViewingNotesRow(null)}>
+            Tutup
+          </button>
         }
       >
-        {editingNotesRow && (
-          <p style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 8 }}>
-            {editingNotesRow.item.description} — {editingNotesRow.jo.joNumber}
-          </p>
-        )}
-        {isViewer ? (
-          <div
-            style={{
-              padding: "10px 14px",
-              background: "var(--color-bg-wash)",
-              border: "1px solid var(--color-border)",
-              borderRadius: "var(--radius-md)",
-              fontSize: 13,
-              whiteSpace: "pre-wrap",
-              minHeight: 60,
-              color: notesTemp ? "var(--color-text)" : "var(--color-text-muted)",
-            }}
-          >
-            {notesTemp || "Tidak ada catatan."}
-          </div>
-        ) : (
-          <textarea
-            className="input"
-            rows={4}
-            placeholder="Tulis catatan..."
-            value={notesTemp}
-            onChange={(e) => setNotesTemp(e.target.value)}
-            autoFocus
-          />
+        {viewingNotesRow && (
+          <>
+            <p style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 8 }}>
+              {viewingNotesRow.item.description} · JO {viewingNotesRow.jo.joNumber}
+            </p>
+            <div
+              style={{
+                padding: "10px 14px",
+                background: "var(--color-bg-wash)",
+                border: "1px solid var(--color-border)",
+                borderRadius: "var(--radius-md)",
+                fontSize: 13,
+                whiteSpace: "pre-wrap",
+                minHeight: 60,
+              }}
+            >
+              {viewingNotesRow.item.subcontNotes}
+            </div>
+          </>
         )}
       </Dialog>
+
+      {editingRow && (
+        <TrackerEditDialog
+          variant="subcont"
+          context={`${editingRow.item.description} · ${editingRow.project.isSystem ? UNASSIGNED_JO_LABEL : `JO ${editingRow.jo.joNumber}`}${getProcessName(editingRow) ? ` · ${getProcessName(editingRow)}` : ""}`}
+          initial={{
+            qty: editingRow.item.qty ?? 1,
+            supplier: editingRow.item.subcontSupplier || "",
+            targetArrival: editingRow.item.arrivalTargetDate || "",
+            notes: editingRow.item.subcontNotes || "",
+          }}
+          suppliers={scSuppliers}
+          onClose={() => setEditingRow(null)}
+          onSave={handleSaveEdit}
+        />
+      )}
 
       {/* Floating Bulk Action Bar */}
       {isController && selectedItemIds.size > 0 && (

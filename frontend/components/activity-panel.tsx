@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import type { ActivityEntry } from "@/lib/types";
+import { formatDisplayDateTime } from "@/lib/format";
 
 interface ActivityPanelProps {
   activities: ActivityEntry[];
@@ -41,13 +42,7 @@ export function ActivityPanel({ activities }: ActivityPanelProps) {
               paddingTop: 1,
             }}
           >
-            {new Date(entry.timestamp).toLocaleString("en-GB", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
+            {formatDisplayDateTime(entry.timestamp)}
           </span>
           <span
             style={{

@@ -13,6 +13,7 @@ import { INITIAL_PROJECTS } from "./mock-data";
 import { api } from "./api-client";
 import { useAuth } from "./auth";
 import { syncActionToBackend } from "./store-sync";
+import { ProjectsReloadContext } from "./projects-reload";
 
 // Re-export store types
 export type { AppState, AppAction, TrialEntrySection } from "./store-types";
@@ -186,6 +187,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Bumped by the "Coba lagi" button to re-run the backend sync below.
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [isReloading, setIsReloading] = React.useState(false);
+  const projectsReload = React.useMemo(
+    () => ({
+      reload: () => {
+        setIsReloading(true);
+        setReloadKey((k) => k + 1);
+      },
+      isReloading,
+    }),
+    [isReloading]
+  );
+
   // Sync state from backend once authenticated
   useEffect(() => {
     if (isAuthLoading) return;
@@ -212,15 +227,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch((err) => {
         if (active) {
           console.warn("Failed to fetch projects from backend:", err?.message || err);
+          rawDispatch({ type: "SET_LOAD_ERROR", error: err?.message || "Gagal memuat data" });
           rawDispatch({ type: "SET_HYDRATED", isHydrated: true });
           isHydratedRef.current = true;
         }
+      })
+      .finally(() => {
+        if (active) setIsReloading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [token, isAuthLoading]);
+  }, [token, isAuthLoading, reloadKey]);
 
   const stateRef = React.useRef(state);
   stateRef.current = state;
@@ -237,7 +256,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return (
     <StateContext.Provider value={state}>
       <DispatchContext.Provider value={dispatch}>
-        {children}
+        <ProjectsReloadContext.Provider value={projectsReload}>
+          {children}
+        </ProjectsReloadContext.Provider>
       </DispatchContext.Provider>
     </StateContext.Provider>
   );

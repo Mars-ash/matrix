@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectSubcontRows, isItemSubcontSent, isSubcontArchived } from "./subcont-tracking";
+import { collectSubcontRows, getMissingSubcontFields, isItemSubcontSent, isSubcontArchived } from "./subcont-tracking";
 import type { Item, Project } from "./types";
 
 function makeItem(partial: Partial<Item>): Item {
@@ -111,5 +111,21 @@ describe("subcont-tracking", () => {
       });
       expect(isItemSubcontSent(item)).toBe(false);
     });
+  });
+});
+
+describe("getMissingSubcontFields", () => {
+  it("lists supplier and target arrival when empty", () => {
+    expect(getMissingSubcontFields(makeItem({ subcontStatus: "In Progress" }))).toEqual(["Supplier", "Target Arrival"]);
+  });
+
+  it("returns nothing once both are filled", () => {
+    expect(
+      getMissingSubcontFields(makeItem({ subcontStatus: "In Progress", subcontSupplier: "GEMA", arrivalTargetDate: "2026-12-20" }))
+    ).toEqual([]);
+  });
+
+  it("does not nag about finished rows", () => {
+    expect(getMissingSubcontFields(makeItem({ subcontStatus: "Done" }))).toEqual([]);
   });
 });
