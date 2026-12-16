@@ -199,3 +199,13 @@ export function isPoRowArchived(
   const t = recentlyDone[poRowKey(row)];
   return !(t !== undefined && now - t <= PO_DONE_GRACE_MS);
 }
+
+/** Labels of the fields a still-open PO row needs before it can be tracked properly. */
+export function getMissingPoFields(row: Pick<PoTrackingRow, "status" | "supplier" | "poNo" | "targetArrival">): string[] {
+  if (row.status === "Done") return [];
+  const missing: string[] = [];
+  if (!row.supplier.trim()) missing.push("Supplier");
+  if (!row.poNo.trim()) missing.push("No. PO");
+  if (!row.targetArrival) missing.push("Target Arrival");
+  return missing;
+}

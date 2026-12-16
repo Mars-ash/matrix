@@ -2715,3 +2715,17 @@ describe("Trial sessions storage persistence and hydration", () => {
     });
   });
 });
+
+describe("load error state", () => {
+  it("SET_LOAD_ERROR records the failure without touching projects", () => {
+    const next = reducer(state, { type: "SET_LOAD_ERROR", error: "Failed to fetch" });
+    expect(next.loadError).toBe("Failed to fetch");
+    expect(next.projects).toEqual(state.projects);
+  });
+
+  it("SET_PROJECTS clears an earlier load error", () => {
+    const failed = reducer(state, { type: "SET_LOAD_ERROR", error: "Failed to fetch" });
+    const next = reducer(failed, { type: "SET_PROJECTS", projects: [structuredClone(MOCK_PROJECT)] });
+    expect(next.loadError).toBeNull();
+  });
+});

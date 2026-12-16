@@ -7,19 +7,21 @@ import { JoCreateDialog } from "@/components/jo-create-dialog";
 import { ProjectCreateDialog } from "@/components/project-create-dialog";
 import { ProjectEditDialog } from "@/components/project-edit-dialog";
 import { NewItemMenu } from "@/components/new-item-menu";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { NewDataDialog } from "@/components/new-data-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PartnerManagementDialog } from "@/components/partner-management-dialog";
 import { useAppState, useAppDispatch } from "@/lib/store";
+import { LOAD_FAILED_TITLE, LOAD_FAILED_DESCRIPTION } from "@/lib/projects-reload";
 import { useAuth } from "@/lib/auth";
 import { joProblemCount } from "@/lib/progress";
-import type { Project, JO } from "@/lib/types";
+import type { Project } from "@/lib/types";
 import { DashboardSkeleton } from "@/components/skeleton-loader";
 import { MainUnifiedSearch } from "@/components/main-unified-search";
 import { visibleProjects } from "@/lib/tracker-items";
 
 export default function DashboardPage() {
-  const { projects: allProjects, isHydrated } = useAppState();
+  const { projects: allProjects, isHydrated, loadError } = useAppState();
   const projects = useMemo(() => visibleProjects(allProjects), [allProjects]);
   const dispatch = useAppDispatch();
   const { isController } = useAuth();
@@ -31,7 +33,6 @@ export default function DashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteProjectTarget, setDeleteProjectTarget] = useState<Project | null>(null);
   const [editProjectTarget, setEditProjectTarget] = useState<Project | null>(null);
-  const [deleteJoTarget, setDeleteJoTarget] = useState<{ projectId: string; jo: JO } | null>(null);
   const [expandedProjectIds, setExpandedProjectIds] = useState<Set<string>>(new Set());
 
   const toggleProject = (projectId: string) => {
@@ -105,7 +106,7 @@ export default function DashboardPage() {
       {/* Header row */}
       <div className="dashboard-header">
         <div>
-          <h1>PROJECT CONTROL</h1>
+          <h1>Project Control</h1>
           <p
             style={{
               fontSize: 12,
@@ -113,10 +114,10 @@ export default function DashboardPage() {
               marginTop: 2,
             }}
           >
-            {activeProjects.length} project{activeProjects.length !== 1 ? "s" : ""} · {allJos.length} JO{allJos.length !== 1 ? "s" : ""}
+            {activeProjects.length} project · {allJos.length} JO
             {totalProblems > 0 && (
               <span style={{ color: "var(--color-status-problem)", marginLeft: 8 }}>
-                {totalProblems} problem{totalProblems !== 1 ? "s" : ""}
+                {totalProblems} problem
               </span>
             )}
           </p>
@@ -151,7 +152,7 @@ export default function DashboardPage() {
               <rect x="1" y="3" width="22" height="5" />
               <line x1="10" y1="12" x2="14" y2="12" />
             </svg>
-            <span>Archive</span>
+            <span>Arsip</span>
             {totalArchivedJos > 0 && (
               <span
                 style={{
@@ -249,110 +250,16 @@ export default function DashboardPage() {
                 </span>
               )}
               <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-                {project.customer} · {project.jos.length} JO{project.jos.length !== 1 ? "s" : ""}
+                {project.customer} · {project.jos.length} JO
               </span>
               {isController && (
-                <div
-                  style={{
-                    marginLeft: "auto",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="project-edit-btn"
-                    title={`Edit nama project ${project.name}`}
-                    aria-label={`Edit nama project ${project.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEditProjectTarget(project);
-                    }}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: "3px 6px",
-                      borderRadius: "var(--radius-sm)",
-                      color: "var(--color-text-muted)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      fontSize: 11,
-                      transition: "color .1s, background .1s",
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.color = "var(--color-accent)";
-                      e.currentTarget.style.background = "var(--color-bg-hover)";
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.color = "var(--color-text-muted)";
-                      e.currentTarget.style.background = "transparent";
-                    }}
-                  >
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-                    </svg>
-                    <span>Edit</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="project-delete-btn"
-                    title={`Hapus project ${project.name}`}
-                    aria-label={`Hapus project ${project.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleteProjectTarget(project);
-                    }}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: "3px 6px",
-                      borderRadius: "var(--radius-sm)",
-                      color: "var(--color-text-muted)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      fontSize: 11,
-                      transition: "color .1s, background .1s",
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.color = "var(--color-status-problem)";
-                      e.currentTarget.style.background = "var(--color-status-problem-bg)";
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.color = "var(--color-text-muted)";
-                      e.currentTarget.style.background = "transparent";
-                    }}
-                  >
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                    <span>Hapus</span>
-                  </button>
-                </div>
+                <RowActionsMenu
+                  label={`Aksi project ${project.name}`}
+                  actions={[
+                    { label: "Edit nama project", onSelect: () => setEditProjectTarget(project) },
+                    { label: "Hapus project", onSelect: () => setDeleteProjectTarget(project), danger: true },
+                  ]}
+                />
               )}
             </div>
 
@@ -368,7 +275,7 @@ export default function DashboardPage() {
                     borderRadius: "var(--radius-lg)",
                   }}
                 >
-                  No JOs yet
+                  Belum ada JO
                 </div>
               ) : (
                 <div
@@ -385,11 +292,6 @@ export default function DashboardPage() {
                       projectId={project.id}
                       projectName={project.name}
                       customer={project.customer}
-                      onDelete={
-                        isController
-                          ? (targetJo) => setDeleteJoTarget({ projectId: project.id, jo: targetJo })
-                          : undefined
-                      }
                     />
                   ))}
                 </div>
@@ -408,10 +310,12 @@ export default function DashboardPage() {
             fontSize: 13,
           }}
         >
-          {projects.length === 0
+          {projects.length === 0 && loadError
+            ? `${LOAD_FAILED_TITLE}. ${LOAD_FAILED_DESCRIPTION}`
+            : projects.length === 0
             ? "Belum ada project. Buat project baru untuk memulai."
             : totalArchivedJos > 0 && activeProjects.length === 0
-              ? "Semua Job Order telah selesai dan tersimpan di Archive."
+              ? "Semua Job Order telah selesai dan tersimpan di Arsip."
               : "Tidak ada project atau JO yang sesuai dengan pencarian."}
         </div>
       )}
@@ -470,30 +374,6 @@ export default function DashboardPage() {
         confirmText="Hapus"
       />
 
-      {/* Confirm Delete JO */}
-      <ConfirmDialog
-        open={!!deleteJoTarget}
-        onClose={() => setDeleteJoTarget(null)}
-        onConfirm={() => {
-          if (deleteJoTarget) {
-            dispatch({
-              type: "DELETE_JO",
-              projectId: deleteJoTarget.projectId,
-              joId: deleteJoTarget.jo.id,
-            });
-            setDeleteJoTarget(null);
-          }
-        }}
-        title="Hapus Job Order"
-        message={
-          deleteJoTarget ? (
-            <span>
-              Hapus JO <strong>{deleteJoTarget.jo.joNumber}</strong> ({deleteJoTarget.jo.product})?
-            </span>
-          ) : null
-        }
-        confirmText="Hapus"
-      />
     </AppShell>
   )
 }

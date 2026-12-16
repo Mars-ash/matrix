@@ -5,12 +5,13 @@ import { AppShell } from "@/components/app-shell";
 import { ArchiveJoCard } from "@/components/archive-jo-card";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useAppState, useAppDispatch } from "@/lib/store";
+import { LOAD_FAILED_TITLE, LOAD_FAILED_DESCRIPTION } from "@/lib/projects-reload";
 import { useAuth } from "@/lib/auth";
 import type { JO } from "@/lib/types";
 import { ArchiveSkeleton } from "@/components/skeleton-loader";
 
 export default function ArchivePage() {
-  const { projects, isHydrated } = useAppState();
+  const { projects, isHydrated, loadError } = useAppState();
   const dispatch = useAppDispatch();
   const { isController } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
@@ -80,18 +81,18 @@ export default function ArchivePage() {
 
   if (isHydrated === false) {
     return (
-      <AppShell breadcrumbs={[{ label: "Dashboard", href: "/" }, { label: "Archive" }]}>
+      <AppShell breadcrumbs={[{ label: "Dashboard", href: "/" }, { label: "Arsip" }]}>
         <ArchiveSkeleton />
       </AppShell>
     );
   }
 
   return (
-    <AppShell breadcrumbs={[{ label: "Dashboard", href: "/" }, { label: "Archive" }]}>
+    <AppShell breadcrumbs={[{ label: "Dashboard", href: "/" }, { label: "Arsip" }]}>
       {/* Header row */}
       <div className="dashboard-header">
         <div>
-          <h1 style={{ margin: 0 }}>Archive — Project</h1>
+          <h1 style={{ margin: 0 }}>Arsip</h1>
           <p
             style={{
               fontSize: 12,
@@ -99,7 +100,7 @@ export default function ArchivePage() {
               marginTop: 4,
             }}
           >
-            {filteredArchivedProjects.length} project{filteredArchivedProjects.length !== 1 ? "s" : ""} · {allArchivedJos.length} completed JO{allArchivedJos.length !== 1 ? "s" : ""}
+            {filteredArchivedProjects.length} project · {allArchivedJos.length} JO selesai
           </p>
         </div>
 
@@ -272,7 +273,9 @@ export default function ArchivePage() {
               <line x1="10" y1="12" x2="14" y2="12" />
             </svg>
           </div>
-          {archivedProjects.length === 0
+          {archivedProjects.length === 0 && loadError && projects.length === 0
+            ? `${LOAD_FAILED_TITLE}. ${LOAD_FAILED_DESCRIPTION}`
+            : archivedProjects.length === 0
             ? "Belum ada project atau Job Order yang diarsipkan. Job Order yang diselesaikan akan otomatis muncul di halaman ini."
             : "Tidak ada data arsip yang sesuai dengan pencarian."}
         </div>

@@ -128,12 +128,12 @@ export function ControlTable({
   if (category.items.length === 0) {
     return (
       <EmptyState
-        title="No items yet"
+        title="Belum ada item"
         description="Add parts or components to start tracking progress."
         action={
           isController ? (
             <button className="btn btn-primary btn-sm" onClick={onAddData}>
-              + Add Data
+              + Tambah Data
             </button>
           ) : undefined
         }

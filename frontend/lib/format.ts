@@ -77,19 +77,58 @@ export function getCalendarDayDiff(
   return Math.round((targetUtcDay - referenceUtcDay) / MS_PER_DAY);
 }
 
+// ---------------------------------------------------------------------------
+// Display dates — the one format the UI shows: "15 Des 2026" / "15 Des 2026, 10:00".
+// (Date inputs keep the browser's native picker; print documents keep their own format.)
+// ---------------------------------------------------------------------------
+
+const ID_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+type DateInput = string | number | Date | null | undefined;
+
+/** Parses input into a local Date; `YYYY-MM-DD` is read as a calendar day, not UTC midnight. */
+function toLocalDate(input: DateInput): Date | null {
+  if (input === null || input === undefined || input === "") return null;
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+    const dateOnly = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnly) {
+      const d = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(input);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * "15 Des 2026". Empty input gives "", unparseable text is returned unchanged
+ * so stored data is never hidden.
+ */
+export function formatDisplayDate(input: DateInput): string {
+  const d = toLocalDate(input);
+  if (!d) return typeof input === "string" ? input.trim() : "";
+  return `${d.getDate()} ${ID_MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** "15 Des 2026, 10:00". A date-only input shows just the date. */
+export function formatDisplayDateTime(input: DateInput): string {
+  if (typeof input === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
+    return formatDisplayDate(input);
+  }
+  const d = toLocalDate(input);
+  if (!d) return typeof input === "string" ? input.trim() : "";
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${formatDisplayDate(d)}, ${hh}:${mm}`;
+}
+
 /** Format an ISO-8601 timestamp to a short readable string. */
 export function formatTimestamp(iso: string): string {
-  const d = new Date(iso);
-  const date = d.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-  const time = d.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${date}, ${time}`;
+  return formatDisplayDateTime(iso);
 }
 
 /** Generate a valid RFC4122 v4 UUID string. */

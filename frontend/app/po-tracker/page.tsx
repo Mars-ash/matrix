@@ -9,14 +9,20 @@ import { EmptyState } from "@/components/empty-state";
 import { StatusSelect } from "@/components/status-select";
 import { TrackerTableSkeleton } from "@/components/skeleton-loader";
 import { useAppDispatch, useAppState } from "@/lib/store";
+import { formatDisplayDate } from "@/lib/format";
+import { LOAD_FAILED_TITLE, LOAD_FAILED_DESCRIPTION } from "@/lib/projects-reload";
 import { useAuth } from "@/lib/auth";
 import { PO_SUPPLIERS, type ControlStatus, type PoTracking } from "@/lib/types";
 import { api } from "@/lib/api-client";
 import { PoAddItemDialog } from "@/components/po-add-item-dialog";
+import { TrackerCard, TrackerEditButton } from "@/components/tracker-card";
+import { TrackerEditDialog, type TrackerEditValues } from "@/components/tracker-edit-dialog";
+import { useIsMobile } from "@/lib/use-is-mobile";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
 import {
   collectPoTrackingRows,
   filterPoTrackingRows,
+  getMissingPoFields,
   getPoTrackingDeadline,
   isPoRowArchived,
   poRowKey,
@@ -33,12 +39,6 @@ const PO_STATUS_CHOICES: ControlStatus[] = [
   "Problem",
 ];
 
-function formatDate(value?: string) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
 
 function deadlineColor(state: "overdue" | "today" | "soon") {
   if (state === "overdue") return "var(--color-status-problem)";
@@ -47,9 +47,9 @@ function deadlineColor(state: "overdue" | "today" | "soon") {
 }
 
 function PoTrackerContent() {
-  const { projects, isHydrated } = useAppState();
+  const { projects, isHydrated, loadError } = useAppState();
   const dispatch = useAppDispatch();
-  const { isController, isViewer } = useAuth();
+  const { isController } = useAuth();
   const searchParams = useSearchParams();
   const targetItemId = searchParams.get("item");
   const initialSearch = searchParams.get("search") || searchParams.get("q") || "";
@@ -57,8 +57,9 @@ function PoTrackerContent() {
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [groupMode, setGroupMode] = useState<GroupMode>("none");
   const [sortMode, setSortMode] = useState<PoTrackingSortMode>("newest");
-  const [editingNotesRow, setEditingNotesRow] = useState<PoTrackingRow | null>(null);
-  const [notesTemp, setNotesTemp] = useState("");
+  const [editingRow, setEditingRow] = useState<PoTrackingRow | null>(null);
+  const [viewingNotesRow, setViewingNotesRow] = useState<PoTrackingRow | null>(null);
+  const isMobile = useIsMobile();
   const [poSuppliers, setPoSuppliers] = useState<string[]>(Array.from(PO_SUPPLIERS));
 
   useEffect(() => {
@@ -199,6 +200,65 @@ function PoTrackerContent() {
     });
   };
 
+  const handleSaveEdit = (values: TrackerEditValues) => {
+    if (!editingRow) return;
+    const row = editingRow;
+    const currentQty = row.item.qty ?? 1;
+    updateRow(
+      row,
+      {
+        supplier: values.supplier,
+        poNo: values.poNo ?? "",
+        poDate: values.poDate ?? "",
+        targetArrival: values.targetArrival,
+        notes: values.notes,
+      },
+      { qty: values.qty !== currentQty ? values.qty : undefined }
+    );
+    setEditingRow(null);
+  };
+
+  const renderJoLink = (row: PoTrackingRow) =>
+    row.project.isSystem ? (
+      <span style={{ color: "var(--color-text-muted)" }}>{UNASSIGNED_JO_LABEL}</span>
+    ) : (
+      <Link
+        href={`/projects/${row.project.id}/jos/${row.jo.id}?item=${row.item.id}#item-${row.item.id}`}
+        style={{ color: "var(--color-accent)", textDecoration: "none", fontWeight: 600 }}
+      >
+        {row.jo.joNumber}
+      </Link>
+    );
+
+  const renderStatus = (row: PoTrackingRow) => (
+    <StatusSelect
+      value={row.status}
+      notes={row.arrivalControl?.notes || row.control.notes}
+      process={row.process}
+      allowedStatuses={PO_STATUS_CHOICES}
+      onChange={(status, problemNotes) => updateRow(row, {}, { status, problemNotes })}
+    />
+  );
+
+  const renderRowAction = (row: PoTrackingRow, missing: string[]) => {
+    if (isController) {
+      return <TrackerEditButton itemLabel={row.item.description} missing={missing} onClick={() => setEditingRow(row)} />;
+    }
+    if (!row.notes) return null;
+    return (
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        onClick={() => setViewingNotesRow(row)}
+        aria-label={`Lihat catatan untuk ${row.item.description}`}
+      >
+        Catatan
+      </button>
+    );
+  };
+
+  const renderEmptyCell = () => <span className="tracker-cell-empty">—</span>;
+
   const renderTable = (tableRows: PoTrackingRow[]) => {
     const isAllSelected = tableRows.length > 0 && tableRows.every((r) => selectedKeys.has(poRowKey(r)));
 
@@ -220,13 +280,15 @@ function PoTrackerContent() {
               )}
               <th className="th-tracker-jo">JO</th>
               <th className="th-tracker-item">Item</th>
-              <th style={{ minWidth: 60, textAlign: "center" }}>Qty</th>
-              <th style={{ minWidth: 130 }}>Supplier</th>
-              <th style={{ minWidth: 125 }}>No. PO</th>
-              <th className="col-date" style={{ minWidth: 150, textAlign: "center" }}>PO Date</th>
-              <th className="col-date" style={{ minWidth: 165, textAlign: "center" }}>Target Arrival</th>
+              <th style={{ minWidth: 50, textAlign: "center" }}>Qty</th>
+              <th style={{ minWidth: 120 }}>Supplier</th>
+              <th style={{ minWidth: 140 }}>No. PO</th>
+              <th className="col-date" style={{ minWidth: 90, textAlign: "center" }}>Tgl PO</th>
+              <th className="col-date" style={{ minWidth: 120, textAlign: "center" }}>Target Arrival</th>
               <th style={{ minWidth: 130, textAlign: "center" }}>Status</th>
-              <th style={{ width: 54, textAlign: "center" }}>Notes</th>
+              <th style={{ width: 96, textAlign: "center" }}>
+                <span className="sr-only">Aksi</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -234,6 +296,7 @@ function PoTrackerContent() {
               const deadline = getPoTrackingDeadline(row.targetArrival, row.arrivalStatus);
               const warningColor = deadline ? deadlineColor(deadline.state) : "";
               const isSelected = selectedKeys.has(poRowKey(row));
+              const missing = getMissingPoFields(row);
 
               return (
                 <tr
@@ -252,152 +315,40 @@ function PoTrackerContent() {
                       />
                     </td>
                   )}
-                  <td className="td-tracker-jo">
-                    {row.project.isSystem ? (
-                      <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>{UNASSIGNED_JO_LABEL}</span>
-                    ) : (
-                      <Link
-                        href={`/projects/${row.project.id}/jos/${row.jo.id}?item=${row.item.id}#item-${row.item.id}`}
-                        style={{ color: "var(--color-accent)", textDecoration: "none", fontWeight: 600, fontSize: 13 }}
-                      >
-                        {row.jo.joNumber}
-                      </Link>
-                    )}
+                  <td className="td-tracker-jo" style={{ fontSize: 13 }}>
+                    {renderJoLink(row)}
                   </td>
                   <td className="td-tracker-item">
                     <div style={{ display: "flex", flexDirection: "column" }}>
                       <span style={{ fontWeight: 600, fontSize: 13 }}>{row.item.description}</span>
                       <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-                        No. {row.item.no} - {row.trackerLabel}
+                        No. {row.item.no} · {row.trackerLabel}
                       </span>
+                      {row.notes && (
+                        <span className="tracker-cell-notes" title={row.notes}>
+                          Catatan: {row.notes}
+                        </span>
+                      )}
                     </div>
                   </td>
-                  <td style={{ textAlign: "center" }}>
-                    {isViewer ? (
-                      <span style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text)" }}>
-                        {row.item.qty ?? 1}
-                      </span>
-                    ) : (
-                      <input
-                        type="number"
-                        className="input"
-                        min={1}
-                        value={row.item.qty ?? 1}
-                        onChange={(event) => {
-                          const qty = Number.parseInt(event.target.value, 10);
-                          updateRow(row, {}, { qty: Number.isNaN(qty) ? 1 : qty });
-                        }}
-                        style={{ fontSize: 12, padding: "4px 6px", width: 55, textAlign: "center" }}
-                        aria-label={`Qty for ${row.item.description}`}
-                      />
-                    )}
+                  <td style={{ textAlign: "center", fontSize: 12, fontWeight: 500 }}>{row.item.qty ?? 1}</td>
+                  <td style={{ fontSize: 12 }}>{row.supplier || renderEmptyCell()}</td>
+                  <td style={{ fontSize: 12, fontWeight: 500 }}>{row.poNo || renderEmptyCell()}</td>
+                  <td className="col-date" style={{ textAlign: "center", fontSize: 12 }}>
+                    {row.poDate ? formatDisplayDate(row.poDate) : renderEmptyCell()}
                   </td>
-                  <td>
-                    {isViewer ? (
-                      <span style={{ fontSize: 12, color: row.supplier ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                        {row.supplier || "—"}
+                  <td className="col-date" style={{ textAlign: "center", fontSize: 12 }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+                      <span style={{ fontWeight: 500 }}>
+                        {row.targetArrival ? formatDisplayDate(row.targetArrival) : renderEmptyCell()}
                       </span>
-                    ) : (
-                      <select
-                        className="select"
-                        style={{
-                          fontSize: 12,
-                          padding: "4px 22px 4px 8px",
-                          minWidth: 120,
-                          width: "100%",
-                        }}
-                        value={row.supplier || ""}
-                        onChange={(event) => updateRow(row, { supplier: event.target.value })}
-                        aria-label={`Supplier for ${row.item.description}`}
-                      >
-                        <option value="">—</option>
-                        {row.supplier && !poSuppliers.includes(row.supplier) && (
-                          <option value={row.supplier}>{row.supplier}</option>
-                        )}
-                        {poSuppliers.map((sup) => (
-                          <option key={sup} value={sup}>
-                            {sup}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-                  <td>
-                    {isViewer ? (
-                      <span style={{ fontSize: 12, fontWeight: 600, color: row.poNo ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                        {row.poNo || "—"}
-                      </span>
-                    ) : (
-                      <input
-                        className="input"
-                        value={row.poNo}
-                        onChange={(event) => updateRow(row, { poNo: event.target.value })}
-                        placeholder="-"
-                        style={{ fontSize: 12, padding: "4px 7px", width: "100%" }}
-                        aria-label={`PO number for ${row.item.description}`}
-                      />
-                    )}
-                  </td>
-                  <td className="col-date" style={{ textAlign: "center", minWidth: 150 }}>
-                    {isViewer ? (
-                      <span style={{ fontSize: 12, color: row.poDate ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                        {row.poDate ? formatDate(row.poDate) : "—"}
-                      </span>
-                    ) : (
-                      <input
-                        type="date"
-                        className="input"
-                        value={row.poDate}
-                        onChange={(event) => updateRow(row, { poDate: event.target.value })}
-                        title={row.poDate ? formatDate(row.poDate) : "Set PO date"}
-                        style={{
-                          fontSize: 12,
-                          padding: "4px 8px",
-                          textAlign: "center",
-                          width: "100%",
-                          maxWidth: 130,
-                          margin: "0 auto",
-                          display: "block",
-                        }}
-                        aria-label={`PO date for ${row.item.description}`}
-                      />
-                    )}
-                  </td>
-                  <td className="col-date" style={{ textAlign: "center", minWidth: 165 }}>
-                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, width: "100%" }}>
-                      {isViewer ? (
-                        <span style={{ fontSize: 12, fontWeight: 500, color: row.targetArrival ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                          {row.targetArrival ? formatDate(row.targetArrival) : "—"}
-                        </span>
-                      ) : (
-                        <input
-                          type="date"
-                          className="input"
-                          value={row.targetArrival}
-                          onChange={(event) => updateRow(row, { targetArrival: event.target.value })}
-                          title={row.targetArrival ? formatDate(row.targetArrival) : "Set target arrival"}
-                          style={{
-                            fontSize: 12,
-                            padding: "4px 8px",
-                            textAlign: "center",
-                            width: "100%",
-                            maxWidth: 130,
-                            margin: "0 auto",
-                            display: "block",
-                          }}
-                          aria-label={`Target arrival for ${row.item.description}`}
-                        />
-                      )}
                       {deadline && (
                         <span
+                          className="tracker-deadline-chip"
                           style={{
-                            fontSize: 10,
-                            fontWeight: 700,
+                            marginLeft: 0,
                             color: warningColor,
                             background: `color-mix(in srgb, ${warningColor} 12%, transparent)`,
-                            padding: "1px 6px",
-                            borderRadius: 3,
-                            whiteSpace: "nowrap",
                           }}
                         >
                           {deadline.text}
@@ -405,80 +356,8 @@ function PoTrackerContent() {
                       )}
                     </div>
                   </td>
-                  <td style={{ textAlign: "center", minWidth: 130 }}>
-                    <StatusSelect
-                      value={row.status}
-                      notes={row.arrivalControl?.notes || row.control.notes}
-                      process={row.process}
-                      allowedStatuses={PO_STATUS_CHOICES}
-                      onChange={(status, problemNotes) => updateRow(row, {}, { status, problemNotes })}
-                    />
-                  </td>
-                  <td style={{ textAlign: "center" }}>
-                    {isViewer ? (
-                      row.notes ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingNotesRow(row);
-                            setNotesTemp(row.notes);
-                          }}
-                          title={`Lihat catatan: ${row.notes}`}
-                          style={{
-                            background: "none",
-                            border: "none",
-                            cursor: "pointer",
-                            padding: "4px 6px",
-                            borderRadius: 4,
-                            color: "var(--color-accent)",
-                            fontSize: 14,
-                            lineHeight: 1,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                          aria-label={`Lihat catatan untuk ${row.item.description}`}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                            <polyline points="14 2 14 8 20 8" />
-                            <line x1="16" y1="13" x2="8" y2="13" />
-                            <line x1="16" y1="17" x2="8" y2="17" />
-                          </svg>
-                        </button>
-                      ) : (
-                        <span style={{ color: "var(--color-text-muted)", fontSize: 12 }}>—</span>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingNotesRow(row);
-                          setNotesTemp(row.notes);
-                        }}
-                        title={row.notes ? `Catatan: ${row.notes}` : "Tambah catatan"}
-                        style={{
-                          background: "none",
-                          border: "none",
-                          cursor: "pointer",
-                          padding: "4px 6px",
-                          borderRadius: 4,
-                          color: row.notes ? "var(--color-accent)" : "var(--color-text-muted)",
-                          fontSize: 14,
-                          lineHeight: 1,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                        aria-label={`Catatan PO untuk ${row.item.description}`}
-                      >
-                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M13.5 2.5l-1-1-9 9-.5 2.5 2.5-.5 9-9z" />
-                          <path d="M11 3l2 2" />
-                        </svg>
-                      </button>
-                    )}
-                  </td>
+                  <td style={{ textAlign: "center", minWidth: 130 }}>{renderStatus(row)}</td>
+                  <td style={{ textAlign: "center" }}>{renderRowAction(row, missing)}</td>
                 </tr>
               );
             })}
@@ -488,21 +367,70 @@ function PoTrackerContent() {
     );
   };
 
+  const renderCards = (tableRows: PoTrackingRow[]) => {
+    const isAllSelected = tableRows.length > 0 && tableRows.every((r) => selectedKeys.has(poRowKey(r)));
+
+    return (
+      <div className="tracker-card-list">
+        {isController && (
+          <label className="tracker-card-selectall">
+            <input type="checkbox" checked={isAllSelected} onChange={() => toggleSelectAll(tableRows)} />
+            Pilih semua ({tableRows.length})
+          </label>
+        )}
+        {tableRows.map((row) => {
+          const deadline = getPoTrackingDeadline(row.targetArrival, row.arrivalStatus);
+          const missing = getMissingPoFields(row);
+
+          return (
+            <TrackerCard
+              key={`${row.item.id}-${row.process}`}
+              id={`po-item-${row.item.id}`}
+              title={row.item.description}
+              jo={renderJoLink(row)}
+              meta={`No. ${row.item.no} · ${row.trackerLabel} · Qty ${row.item.qty ?? 1}`}
+              fields={[
+                { label: "Supplier", value: row.supplier },
+                { label: "No. PO", value: row.poNo },
+                { label: "Tgl PO", value: row.poDate ? formatDisplayDate(row.poDate) : "" },
+              ]}
+              target={row.targetArrival ? formatDisplayDate(row.targetArrival) : ""}
+              deadline={deadline ? { text: deadline.text, color: deadlineColor(deadline.state) } : null}
+              notes={row.notes}
+              missing={isController ? missing : []}
+              status={renderStatus(row)}
+              action={renderRowAction(row, missing)}
+              highlighted={targetItemId === row.item.id}
+              selected={selectedKeys.has(poRowKey(row))}
+              onToggleSelect={isController ? () => toggleSelectRow(row) : undefined}
+            />
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderRows = (tableRows: PoTrackingRow[]) => (isMobile ? renderCards(tableRows) : renderTable(tableRows));
+
   const renderGroupedContent = () => {
+    if (visibleRows.length === 0 && loadError && projects.length === 0) {
+      return <EmptyState title={LOAD_FAILED_TITLE} description={LOAD_FAILED_DESCRIPTION} />;
+    }
+
     if (visibleRows.length === 0) {
       return (
         <EmptyState
-          title={searchQuery ? "No PO rows" : "Belum ada PO aktif"}
+          title={searchQuery ? "Tidak ada PO yang cocok" : "Belum ada PO aktif"}
           description={
             searchQuery
-              ? "Try adjusting your search."
+              ? "Coba kata kunci lain."
               : "Belum ada PO aktif. Item yang sudah Done ada di Riwayat."
           }
         />
       );
     }
 
-    if (groupMode === "none") return renderTable(visibleRows);
+    if (groupMode === "none") return renderRows(visibleRows);
 
     const groups = new Map<string, PoTrackingRow[]>();
     for (const row of visibleRows) {
@@ -531,7 +459,7 @@ function PoTrackerContent() {
               </span>
               <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{groupRows.length} item</span>
             </div>
-            {renderTable(groupRows)}
+            {renderRows(groupRows)}
           </div>
         ))}
       </div>
@@ -540,17 +468,17 @@ function PoTrackerContent() {
 
   if (isHydrated === false) {
     return (
-      <AppShell breadcrumbs={[{ label: "Pre Order Tracker" }]}>
-        <TrackerTableSkeleton title="Pre Order Tracker" />
+      <AppShell breadcrumbs={[{ label: "PO Tracker" }]}>
+        <TrackerTableSkeleton title="PO Tracker" />
       </AppShell>
     );
   }
 
   return (
-    <AppShell breadcrumbs={[{ label: "Pre Order Tracker" }]}>
+    <AppShell breadcrumbs={[{ label: "PO Tracker" }]}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
         <div>
-          <h1>Pre Order Tracker</h1>
+          <h1>PO Tracker</h1>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Link href="/po-tracker/done" className="btn btn-secondary">
@@ -567,7 +495,7 @@ function PoTrackerContent() {
       <div className="kpi-grid">
         <div className="card-static" style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 3 }}>
           <div style={{ fontSize: 10, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-            Active PO
+            PO Aktif
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--color-text)" }}>{stats.active}</div>
           <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>PO Mtl dan PO belum selesai</div>
@@ -616,7 +544,7 @@ function PoTrackerContent() {
               style={{ fontSize: 12, padding: "4px 24px 4px 8px", width: "auto", minWidth: 140, flex: "1 1 auto" }}
               value={sortMode}
               onChange={(event) => setSortMode(event.target.value as PoTrackingSortMode)}
-              aria-label="Sort PO rows"
+              aria-label="Urutkan baris PO"
             >
               <option value="newest">Terbaru Diinput</option>
               <option value="oldest">Terlama Diinput</option>
@@ -626,11 +554,11 @@ function PoTrackerContent() {
 
           <input
             className="input"
-            placeholder="Search..."
+            placeholder="Cari..."
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             style={{ width: 170, fontSize: 12, padding: "4px 8px" }}
-            aria-label="Search PO rows"
+            aria-label="Cari baris PO"
           />
         </div>
       </div>
@@ -639,62 +567,56 @@ function PoTrackerContent() {
 
 
 
-      {/* Notes dialog */}
+      {/* Read-only notes dialog (viewers) */}
       <Dialog
-        open={!!editingNotesRow}
-        onClose={() => setEditingNotesRow(null)}
-        title={isViewer ? "Lihat Catatan PO" : "Catatan PO"}
+        open={!!viewingNotesRow}
+        onClose={() => setViewingNotesRow(null)}
+        title="Catatan PO"
         footer={
-          <>
-            <button className="btn btn-secondary" onClick={() => setEditingNotesRow(null)}>
-              {isViewer ? "Tutup" : "Batal"}
-            </button>
-            {isController && (
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  if (!editingNotesRow) return;
-                  updateRow(editingNotesRow, { notes: notesTemp });
-                  setEditingNotesRow(null);
-                }}
-              >
-                Simpan
-              </button>
-            )}
-          </>
+          <button className="btn btn-secondary" onClick={() => setViewingNotesRow(null)}>
+            Tutup
+          </button>
         }
       >
-        {editingNotesRow && (
-          <p style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 8 }}>
-            {editingNotesRow.item.description} - {editingNotesRow.jo.joNumber}
-          </p>
-        )}
-        {isViewer ? (
-          <div
-            style={{
-              padding: "10px 14px",
-              background: "var(--color-bg-wash)",
-              border: "1px solid var(--color-border)",
-              borderRadius: "var(--radius-md)",
-              fontSize: 13,
-              whiteSpace: "pre-wrap",
-              minHeight: 60,
-              color: notesTemp ? "var(--color-text)" : "var(--color-text-muted)",
-            }}
-          >
-            {notesTemp || "Tidak ada catatan."}
-          </div>
-        ) : (
-          <textarea
-            className="input"
-            rows={4}
-            placeholder="Tulis catatan PO..."
-            value={notesTemp}
-            onChange={(event) => setNotesTemp(event.target.value)}
-            autoFocus
-          />
+        {viewingNotesRow && (
+          <>
+            <p style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 8 }}>
+              {viewingNotesRow.item.description} · JO {viewingNotesRow.jo.joNumber}
+            </p>
+            <div
+              style={{
+                padding: "10px 14px",
+                background: "var(--color-bg-wash)",
+                border: "1px solid var(--color-border)",
+                borderRadius: "var(--radius-md)",
+                fontSize: 13,
+                whiteSpace: "pre-wrap",
+                minHeight: 60,
+              }}
+            >
+              {viewingNotesRow.notes}
+            </div>
+          </>
         )}
       </Dialog>
+
+      {editingRow && (
+        <TrackerEditDialog
+          variant="po"
+          context={`${editingRow.item.description} · ${editingRow.project.isSystem ? UNASSIGNED_JO_LABEL : `JO ${editingRow.jo.joNumber}`} · ${editingRow.trackerLabel}`}
+          initial={{
+            qty: editingRow.item.qty ?? 1,
+            supplier: editingRow.supplier,
+            poNo: editingRow.poNo,
+            poDate: editingRow.poDate,
+            targetArrival: editingRow.targetArrival,
+            notes: editingRow.notes,
+          }}
+          suppliers={poSuppliers}
+          onClose={() => setEditingRow(null)}
+          onSave={handleSaveEdit}
+        />
+      )}
 
       {/* Floating Bulk Action Bar (Controller only) */}
       {isController && selectedKeys.size > 0 && (
@@ -812,8 +734,8 @@ export default function PoTrackerPage() {
   return (
     <Suspense
       fallback={
-        <AppShell breadcrumbs={[{ label: "Pre Order Tracker" }]}>
-          <TrackerTableSkeleton title="Pre Order Tracker" />
+        <AppShell breadcrumbs={[{ label: "PO Tracker" }]}>
+          <TrackerTableSkeleton title="PO Tracker" />
         </AppShell>
       }
     >

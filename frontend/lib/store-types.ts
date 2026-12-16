@@ -23,12 +23,22 @@ export type TrialEntrySection = "problems" | "causes" | "correctiveActions";
 export interface AppState {
   projects: Project[];
   isHydrated?: boolean;
+  /**
+   * Set when the latest attempt to load projects from the backend failed.
+   * `projects` then holds whatever was cached on this device (possibly nothing),
+   * so pages must not present it as "no data yet".
+   */
+  loadError?: string | null;
 }
 
 export type AppAction =
   | {
       type: "HYDRATE_PROJECTS";
       projects: Project[];
+    }
+  | {
+      type: "SET_LOAD_ERROR";
+      error: string | null;
     }
   | {
       type: "SET_PROJECTS";

@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import type { Project, JO } from "@/lib/types";
-import { formatProgress } from "@/lib/format";
+import { formatDisplayDate, formatProgress } from "@/lib/format";
 
 export interface JoDetailHeaderProps {
   project: Project;
@@ -159,13 +159,13 @@ export function JoDetailHeader({
               <span>
                 Target{" "}
                 <strong style={{ fontSize: 16, color: "var(--color-text)" }}>
-                  {jo.targetDate}
+                  {formatDisplayDate(jo.targetDate)}
                 </strong>
               </span>
             )}
             {problems > 0 && (
               <span>
-                Problems{" "}
+                Problem{" "}
                 <strong
                   style={{
                     fontSize: 20,
@@ -195,7 +195,7 @@ export function JoDetailHeader({
               onClick={onOpenActivities}
               style={{ padding: "6px 12px", fontSize: 12 }}
             >
-              Activity & Problem Log
+              Log Aktivitas & Problem
             </button>
 
             {jo.finishDate ? (
@@ -211,7 +211,7 @@ export function JoDetailHeader({
                   textAlign: "center",
                 }}
               >
-                Finished: {jo.finishDate}
+                Selesai: {formatDisplayDate(jo.finishDate)}
               </span>
             ) : isController ? (
               <button
@@ -219,7 +219,7 @@ export function JoDetailHeader({
                 onClick={onFinishClick}
                 style={{ padding: "6px 12px", fontSize: 12 }}
               >
-                Finish JO
+                Selesaikan JO
               </button>
             ) : (
               <span

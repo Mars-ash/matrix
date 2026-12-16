@@ -50,3 +50,12 @@ export function isItemSubcontSent(item: Item, process?: string): boolean {
   }
   return item.controls.some((c) => c.status === "In Progress SC");
 }
+
+/** Labels of the fields a still-open subcont row needs before it can be tracked properly. */
+export function getMissingSubcontFields(item: Pick<Item, "subcontStatus" | "subcontSupplier" | "arrivalTargetDate">): string[] {
+  if (item.subcontStatus === "Done") return [];
+  const missing: string[] = [];
+  if (!item.subcontSupplier?.trim()) missing.push("Supplier");
+  if (!item.arrivalTargetDate) missing.push("Target Arrival");
+  return missing;
+}

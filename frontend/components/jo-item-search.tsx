@@ -66,7 +66,7 @@ export function JoItemSearch({ categories, onSelect }: JoItemSearchProps) {
       <input
         className="input"
         type="search"
-        placeholder="Search items in this JO..."
+        placeholder="Cari item di JO ini..."
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onFocus={() => setFocused(true)}

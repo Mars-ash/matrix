@@ -14,13 +14,13 @@ export class JoDetailPage {
   }
 
   async openAddData() {
-    const addDataBtn = this.page.getByRole("button", { name: "+ Add Data" }).first();
+    const addDataBtn = this.page.getByRole("button", { name: "+ Tambah Data" }).first();
     await expect(addDataBtn).toBeVisible();
     await addDataBtn.click();
   }
 
   async isAddDataVisible(): Promise<boolean> {
-    const btn = this.page.getByRole("button", { name: "+ Add Data" }).first();
+    const btn = this.page.getByRole("button", { name: "+ Tambah Data" }).first();
     return await btn.isVisible();
   }
 }

@@ -26,7 +26,7 @@ export function NewItemMenu({ onNewProject, onNewJo, onNewData, onManagePartners
   return (
     <div ref={menuRef} style={{ position: "relative" }}>
       <button className="btn btn-primary" onClick={() => setOpen((v) => !v)}>
-        + New Item
+        + Tambah Baru
       </button>
       {open && (
         <div className="new-item-menu">
@@ -35,14 +35,14 @@ export function NewItemMenu({ onNewProject, onNewJo, onNewData, onManagePartners
             onClick={() => { setOpen(false); onNewProject(); }}
           >
             <span style={{ fontSize: 14 }}></span>
-            <span>New Project</span>
+            <span>Project Baru</span>
           </button>
           <button
             className="new-item-menu-option"
             onClick={() => { setOpen(false); onNewJo(); }}
           >
             <span style={{ fontSize: 14 }}></span>
-            <span>New JO</span>
+            <span>JO Baru</span>
           </button>
           <div style={{ height: 1, background: "var(--color-border-subtle)", margin: "2px 0" }} />
           <button
@@ -50,7 +50,7 @@ export function NewItemMenu({ onNewProject, onNewJo, onNewData, onManagePartners
             onClick={() => { setOpen(false); onNewData(); }}
           >
             <span style={{ fontSize: 14 }}></span>
-            <span>New Data</span>
+            <span>Data Item Baru</span>
           </button>
           {onManagePartners && (
             <button

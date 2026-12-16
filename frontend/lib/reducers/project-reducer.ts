@@ -34,6 +34,13 @@ export function reduceProjectsAndJos(next: AppState, state: AppState, action: Ap
       };
     }
 
+    case "SET_LOAD_ERROR": {
+      return {
+        ...state,
+        loadError: action.error,
+      };
+    }
+
     case "SET_PROJECTS": {
       const storedTrials = loadTrialSessionsFromStorage();
       const existingTrialsByJoNumber = new Map<string, TrialSession[]>();
@@ -79,6 +86,7 @@ export function reduceProjectsAndJos(next: AppState, state: AppState, action: Ap
         }),
       }));
       next.isHydrated = true;
+      next.loadError = null;
       return next;
     }
 

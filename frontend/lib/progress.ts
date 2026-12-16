@@ -3,7 +3,7 @@
 // No React dependency — these are plain functions over domain types.
 // ---------------------------------------------------------------------------
 import type { ControlStatus, Control, Category, JO } from "./types";
-import { formatDdMmYy } from "./format";
+import { formatDisplayDate } from "./format";
 
 /** Status → weight mapping. `-` is excluded from the denominator. */
 const WEIGHT: Record<ControlStatus, number | null> = {
@@ -89,7 +89,7 @@ export function categoryLastUpdated(category: Category): string {
   }
 
   if (latestTime === 0) return "-";
-  return formatDdMmYy(latestTime);
+  return formatDisplayDate(latestTime);
 }
 
 /** Calculate progress for an entire JO across all categories. */

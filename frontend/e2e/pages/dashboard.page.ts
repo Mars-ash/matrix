@@ -5,7 +5,7 @@ export class DashboardPage {
 
   async goto() {
     await this.page.goto("/");
-    await expect(this.page.getByRole("heading", { name: "Project Controlling" })).toBeVisible();
+    await expect(this.page.getByRole("heading", { name: "Project Control" })).toBeVisible();
   }
 
   async search(query: string) {
@@ -42,6 +42,6 @@ export class DashboardPage {
   }
 
   async isNewItemButtonVisible(): Promise<boolean> {
-    return await this.page.getByRole("button", { name: "+ New" }).isVisible();
+    return await this.page.getByRole("button", { name: "+ Tambah Baru" }).isVisible();
   }
 }
