@@ -57,6 +57,17 @@ export function StatusSelect({
     setNotesError("");
   }, []);
 
+  const accessibleName = process ? `Status ${process}` : "Status";
+
+  if (isViewer && value === "-") {
+    // Not applicable: a quiet dash, so the cells that matter stand out.
+    return (
+      <span className="status-na-text" style={{ width, minWidth: width, maxWidth: width }} title="Tidak berlaku">
+        –
+      </span>
+    );
+  }
+
   if (isViewer) {
     return (
       <span
@@ -108,23 +119,27 @@ export function StatusSelect({
   }
 
   const selectValue = availableStatuses.includes(value) ? value : availableStatuses[0];
+  // "-" (not applicable) is drawn as a quiet dash; the select look comes back on hover/focus (globals.css).
+  const isNa = selectValue === "-";
 
   return (
     <>
       <select
-        className="select"
+        className={`select status-select${isNa ? " is-na" : ""}`}
         value={selectValue}
         onChange={handleChange}
+        aria-label={accessibleName}
+        title={isNa ? "Tidak berlaku — klik untuk ubah status" : undefined}
         style={{
           color: statusColorVar[selectValue],
           fontSize: 12,
           fontWeight: 600,
-          padding: "4px 20px 4px 8px", // Clean right padding for chevron
+          padding: isNa ? "4px 8px" : "4px 20px 4px 8px", // Clean right padding for chevron
           width,
           minWidth: width,
           maxWidth: width,
           boxSizing: "border-box",
-          backgroundColor: statusBgVar[selectValue],
+          backgroundColor: isNa ? undefined : statusBgVar[selectValue],
           borderColor: "transparent",
           textAlign: "center",
           display: "block",

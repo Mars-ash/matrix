@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useCallback, useEffect, type KeyboardEvent } from "react";
 import { TrialPhotoUploader } from "./trial-photo-uploader";
+import { ReorderControls } from "./reorder-controls";
 import { useAppDispatch } from "@/lib/store";
 import { uid } from "@/lib/format";
 import {
@@ -410,39 +411,13 @@ export function TrialFindingCard({
             className="trial-finding-header-right"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={isFirst}
-              onClick={() => handleMoveFinding("up")}
-              title="Pindah temuan ke atas"
-              style={{ padding: "2px 6px", fontSize: 11 }}
-            >
-              ▲
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={isLast}
-              onClick={() => handleMoveFinding("down")}
-              title="Pindah temuan ke bawah"
-              style={{ padding: "2px 6px", fontSize: 11 }}
-            >
-              ▼
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleDeleteFinding}
-              title="Hapus temuan"
-              style={{
-                padding: "2px 6px",
-                fontSize: 11,
-                color: "var(--color-status-problem)",
-              }}
-            >
-              ✕
-            </button>
+            <ReorderControls
+              itemLabel={`temuan ${findingNumber}`}
+              isFirst={isFirst}
+              isLast={isLast}
+              onMove={handleMoveFinding}
+              onDelete={handleDeleteFinding}
+            />
           </div>
         )}
       </div>
@@ -475,43 +450,13 @@ export function TrialFindingCard({
                 <div className="trial-entry-header">
                   <span className="trial-entry-index">#{problem.order}</span>
                   {isController && (
-                    <div className="trial-entry-controls">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={pIdx === 0}
-                        onClick={() => handleMoveEntry("problems", problem.id, "up")}
-                        title="Pindah ke atas"
-                        style={{ padding: "1px 5px", fontSize: 10 }}
-                      >
-                        ▲
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={pIdx === sortedProblems.length - 1}
-                        onClick={() => handleMoveEntry("problems", problem.id, "down")}
-                        title="Pindah ke bawah"
-                        style={{ padding: "1px 5px", fontSize: 10 }}
-                      >
-                        ▼
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() =>
-                          handleDeleteEntry("problems", problem.id, `masalah #${problem.order}`)
-                        }
-                        title="Hapus baris masalah"
-                        style={{
-                          padding: "1px 5px",
-                          fontSize: 10,
-                          color: "var(--color-status-problem)",
-                        }}
-                      >
-                        ✕
-                      </button>
-                    </div>
+                    <ReorderControls
+                      itemLabel={`masalah #${problem.order}`}
+                      isFirst={pIdx === 0}
+                      isLast={pIdx === sortedProblems.length - 1}
+                      onMove={(direction) => handleMoveEntry("problems", problem.id, direction)}
+                      onDelete={() => handleDeleteEntry("problems", problem.id, `masalah #${problem.order}`)}
+                    />
                   )}
                 </div>
                 {isViewer ? (
@@ -576,43 +521,13 @@ export function TrialFindingCard({
                 <div className="trial-entry-header">
                   <span className="trial-entry-index">#{cause.order}</span>
                   {isController && (
-                    <div className="trial-entry-controls">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={cIdx === 0}
-                        onClick={() => handleMoveEntry("causes", cause.id, "up")}
-                        title="Pindah ke atas"
-                        style={{ padding: "1px 5px", fontSize: 10 }}
-                      >
-                        ▲
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={cIdx === sortedCauses.length - 1}
-                        onClick={() => handleMoveEntry("causes", cause.id, "down")}
-                        title="Pindah ke bawah"
-                        style={{ padding: "1px 5px", fontSize: 10 }}
-                      >
-                        ▼
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() =>
-                          handleDeleteEntry("causes", cause.id, `penyebab #${cause.order}`)
-                        }
-                        title="Hapus baris penyebab"
-                        style={{
-                          padding: "1px 5px",
-                          fontSize: 10,
-                          color: "var(--color-status-problem)",
-                        }}
-                      >
-                        ✕
-                      </button>
-                    </div>
+                    <ReorderControls
+                      itemLabel={`penyebab #${cause.order}`}
+                      isFirst={cIdx === 0}
+                      isLast={cIdx === sortedCauses.length - 1}
+                      onMove={(direction) => handleMoveEntry("causes", cause.id, direction)}
+                      onDelete={() => handleDeleteEntry("causes", cause.id, `penyebab #${cause.order}`)}
+                    />
                   )}
                 </div>
                 {isViewer ? (
@@ -677,43 +592,13 @@ export function TrialFindingCard({
                 <div className="trial-entry-header">
                   <span className="trial-entry-index">#{action.order}</span>
                   {isController && (
-                    <div className="trial-entry-controls">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={aIdx === 0}
-                        onClick={() => handleMoveEntry("correctiveActions", action.id, "up")}
-                        title="Pindah ke atas"
-                        style={{ padding: "1px 5px", fontSize: 10 }}
-                      >
-                        ▲
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={aIdx === sortedActions.length - 1}
-                        onClick={() => handleMoveEntry("correctiveActions", action.id, "down")}
-                        title="Pindah ke bawah"
-                        style={{ padding: "1px 5px", fontSize: 10 }}
-                      >
-                        ▼
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() =>
-                          handleDeleteEntry("correctiveActions", action.id, `langkah perbaikan #${action.order}`)
-                        }
-                        title="Hapus baris langkah perbaikan"
-                        style={{
-                          padding: "1px 5px",
-                          fontSize: 10,
-                          color: "var(--color-status-problem)",
-                        }}
-                      >
-                        ✕
-                      </button>
-                    </div>
+                    <ReorderControls
+                      itemLabel={`langkah perbaikan #${action.order}`}
+                      isFirst={aIdx === 0}
+                      isLast={aIdx === sortedActions.length - 1}
+                      onMove={(direction) => handleMoveEntry("correctiveActions", action.id, direction)}
+                      onDelete={() => handleDeleteEntry("correctiveActions", action.id, `langkah perbaikan #${action.order}`)}
+                    />
                   )}
                 </div>
                 {isViewer ? (
