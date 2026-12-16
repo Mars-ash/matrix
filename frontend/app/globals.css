@@ -3,8 +3,8 @@
 @theme inline {
   --color-background: var(--color-bg);
   --color-foreground: var(--color-text);
-  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: var(--font-dm-sans, "DM Sans"), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono, "JetBrains Mono"), ui-monospace, monospace;
 }
 
 :root {
@@ -1119,6 +1119,30 @@ input.no-spinner,
 }
 
 /* Notification Popover */
+/* Count on the bell: red while anything is overdue, amber for H-3 / Hari H only. */
+.notif-count {
+  background: var(--color-status-in-progress);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+  border: 2px solid var(--color-bg-raised);
+  border-radius: 9px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  position: absolute;
+  top: -3px;
+  right: -5px;
+}
+
+.notif-count.has-overdue {
+  background: var(--color-status-problem);
+}
+
 .notif-popover {
   position: absolute;
   top: calc(100% + 6px);
@@ -1140,6 +1164,105 @@ input.no-spinner,
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
   margin-bottom: 18px;
+}
+
+/* KPI cards are also the tracker's deadline filter (components/kpi-filter-cards.tsx). */
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 14px;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+
+.kpi-card:hover:not(:disabled) {
+  border-color: var(--color-text-muted);
+}
+
+.kpi-card:disabled {
+  cursor: default;
+}
+
+.kpi-card-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.kpi-label-short {
+  display: none;
+}
+
+.kpi-card-value {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-text);
+}
+
+.kpi-card-hint {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.kpi-card-urgent .kpi-card-label,
+.kpi-card-urgent .kpi-card-value {
+  color: var(--color-status-in-progress);
+}
+
+.kpi-card-overdue .kpi-card-label,
+.kpi-card-overdue .kpi-card-value {
+  color: var(--color-status-problem);
+}
+
+/* "Show all" is the resting state, so only the deadline filters get a selected look. */
+.kpi-card-urgent.is-active,
+.kpi-card-urgent.is-active:hover {
+  border-color: var(--color-status-in-progress);
+  box-shadow: inset 0 0 0 1px var(--color-status-in-progress);
+  background: var(--color-status-in-progress-bg);
+}
+
+.kpi-card-overdue.is-active,
+.kpi-card-overdue.is-active:hover {
+  border-color: var(--color-status-problem);
+  box-shadow: inset 0 0 0 1px var(--color-status-problem);
+  background: var(--color-status-problem-bg);
+}
+
+.kpi-filter-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -8px 0 14px;
+  padding: 5px 6px 5px 12px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-raised);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.kpi-filter-notice strong {
+  color: var(--color-text);
 }
 
 .tracker-toolbar {
@@ -1607,8 +1730,31 @@ input.no-spinner,
   }
 
   .kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .kpi-card {
+    gap: 1px;
+    padding: 7px 10px;
+  }
+
+  .kpi-card-value {
+    font-size: 18px;
+  }
+
+  .kpi-card-hint,
+  .kpi-label-full {
+    display: none;
+  }
+
+  .kpi-label-short {
+    display: inline;
+  }
+
+  .kpi-filter-notice {
+    margin: -4px 0 12px;
   }
 
   .tracker-toolbar {
@@ -1685,10 +1831,6 @@ input.no-spinner,
     padding: 0 8px;
   }
 
-  .kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
-  }
 
   .tracker-toolbar-right {
     grid-template-columns: 1fr;
@@ -1696,11 +1838,6 @@ input.no-spinner,
   }
 }
 
-@media (max-width: 360px) {
-  .kpi-grid {
-    grid-template-columns: 1fr;
-  }
-}
 
 @keyframes slideUpMobile {
   from {

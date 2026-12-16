@@ -4,6 +4,7 @@ import {
   collectPoTrackingRows,
   filterPoTrackingRows,
   getMissingPoFields,
+  getPoDeadlineBucket,
   getPoTrackingDeadline,
   isItemPoSent,
   isPoRowArchived,
@@ -390,5 +391,25 @@ describe("getMissingPoFields", () => {
 
   it("does not nag about finished rows", () => {
     expect(getMissingPoFields({ status: "Done", supplier: "", poNo: "", targetArrival: "" })).toEqual([]);
+  });
+});
+
+describe("getPoDeadlineBucket", () => {
+  const today = new Date(2026, 11, 16);
+  const open = { status: "In Progress" as const, arrivalStatus: "In Progress" as const };
+
+  it("puts late rows under overdue", () => {
+    expect(getPoDeadlineBucket({ ...open, targetArrival: "2026-12-15" }, today)).toBe("overdue");
+  });
+
+  it("puts Hari H through H-3 under urgent", () => {
+    expect(getPoDeadlineBucket({ ...open, targetArrival: "2026-12-16" }, today)).toBe("urgent");
+    expect(getPoDeadlineBucket({ ...open, targetArrival: "2026-12-19" }, today)).toBe("urgent");
+  });
+
+  it("leaves far-off, undated and finished rows out", () => {
+    expect(getPoDeadlineBucket({ ...open, targetArrival: "2026-12-20" }, today)).toBeNull();
+    expect(getPoDeadlineBucket({ ...open, targetArrival: "" }, today)).toBeNull();
+    expect(getPoDeadlineBucket({ status: "Done", arrivalStatus: "Done", targetArrival: "2026-12-01" }, today)).toBeNull();
   });
 });

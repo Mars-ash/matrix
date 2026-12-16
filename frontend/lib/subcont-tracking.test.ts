@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { collectSubcontRows, getMissingSubcontFields, isItemSubcontSent, isSubcontArchived } from "./subcont-tracking";
+import {
+  collectSubcontRows,
+  getMissingSubcontFields,
+  getSubcontDeadlineBucket,
+  isItemSubcontSent,
+  isSubcontArchived,
+} from "./subcont-tracking";
 import type { Item, Project } from "./types";
 
 function makeItem(partial: Partial<Item>): Item {
@@ -127,5 +133,21 @@ describe("getMissingSubcontFields", () => {
 
   it("does not nag about finished rows", () => {
     expect(getMissingSubcontFields(makeItem({ subcontStatus: "Done" }))).toEqual([]);
+  });
+});
+
+describe("getSubcontDeadlineBucket", () => {
+  const today = new Date(2026, 11, 16);
+
+  it("puts late items under overdue and H-3 through Hari H under urgent", () => {
+    expect(getSubcontDeadlineBucket({ subcontStatus: "In Progress", arrivalTargetDate: "2026-12-14" }, today)).toBe("overdue");
+    expect(getSubcontDeadlineBucket({ subcontStatus: "In Progress", arrivalTargetDate: "2026-12-16" }, today)).toBe("urgent");
+    expect(getSubcontDeadlineBucket({ subcontStatus: "In Progress", arrivalTargetDate: "2026-12-19" }, today)).toBe("urgent");
+  });
+
+  it("leaves far-off, undated and finished items out", () => {
+    expect(getSubcontDeadlineBucket({ subcontStatus: "In Progress", arrivalTargetDate: "2026-12-20" }, today)).toBeNull();
+    expect(getSubcontDeadlineBucket({ subcontStatus: "In Progress" }, today)).toBeNull();
+    expect(getSubcontDeadlineBucket({ subcontStatus: "Done", arrivalTargetDate: "2026-12-01" }, today)).toBeNull();
   });
 });
