@@ -209,3 +209,14 @@ export function getMissingPoFields(row: Pick<PoTrackingRow, "status" | "supplier
   if (!row.targetArrival) missing.push("Target Arrival");
   return missing;
 }
+
+/** Which deadline KPI a row counts toward; the same rule the PO Tracker cards and filter use. */
+export function getPoDeadlineBucket(
+  row: Pick<PoTrackingRow, "status" | "targetArrival" | "arrivalStatus">,
+  today: Date = new Date()
+): "urgent" | "overdue" | null {
+  if (row.status === "Done") return null;
+  const deadline = getPoTrackingDeadline(row.targetArrival, row.arrivalStatus, today);
+  if (!deadline) return null;
+  return deadline.state === "overdue" ? "overdue" : "urgent";
+}

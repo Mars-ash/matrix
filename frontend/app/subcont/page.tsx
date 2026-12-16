@@ -16,6 +16,7 @@ import { TrackerAddItemDialog } from "@/components/tracker-add-item-dialog";
 import { TrackerCard, TrackerEditButton } from "@/components/tracker-card";
 import { TrackerEditDialog, type TrackerEditValues } from "@/components/tracker-edit-dialog";
 import { useIsMobile } from "@/lib/use-is-mobile";
+import { KpiFilterCards, KpiFilterNotice, type DeadlineFilter } from "@/components/kpi-filter-cards";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
 import { formatDisplayDate, getCalendarDayDiff } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
@@ -24,6 +25,7 @@ import {
   collectSubcontRows,
   isSubcontArchived,
   getMissingSubcontFields,
+  getSubcontDeadlineBucket,
 } from "@/lib/subcont-tracking";
 
 type GroupMode = "none" | "jo" | "supplier";
@@ -58,6 +60,7 @@ function SubcontTrackingContent() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [groupMode, setGroupMode] = useState<GroupMode>("none");
+  const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("newest");
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
@@ -158,19 +161,28 @@ function SubcontTrackingContent() {
   for (const row of activeSubcontRows) {
     if (row.item.subcontStatus !== "Done") {
       totalActive++;
-      const notif = getNotification(row.item.arrivalTargetDate, row.item.subcontStatus);
-      if (notif) {
-        if (notif.diffDays < 0) {
-          totalOverdue++;
-        } else if (notif.diffDays <= 3) {
-          totalUrgent++;
-        }
-      }
+      const bucket = getSubcontDeadlineBucket(row.item);
+      if (bucket === "overdue") totalOverdue++;
+      if (bucket === "urgent") totalUrgent++;
     }
   }
 
-  // Filter 2: Search Query
+  const kpiCards = [
+    { filter: "all" as const, label: "Aktif di Subcont", shortLabel: "Aktif", value: totalActive, hint: "Part sedang diproses luar" },
+    { filter: "urgent" as const, label: "Mendekati Deadline", shortLabel: "Mendekati", value: totalUrgent, hint: "H-3 sampai Hari H" },
+    { filter: "overdue" as const, label: "Overdue", shortLabel: "Overdue", value: totalOverdue, hint: "Melewati target kedatangan" },
+  ];
+  const activeKpiLabel = kpiCards.find((c) => c.filter === deadlineFilter)?.label ?? "";
+
+  // Selection is cleared on a filter change so a bulk action never reaches rows the user can no longer see.
+  const changeDeadlineFilter = (filter: DeadlineFilter) => {
+    setDeadlineFilter(filter);
+    setSelectedItemIds(new Set());
+  };
+
+  // Filter 2: KPI card filter, then search query
   const filteredRows = activeSubcontRows.filter((row) => {
+    if (deadlineFilter !== "all" && getSubcontDeadlineBucket(row.item) !== deadlineFilter) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     const processName = (
@@ -454,6 +466,20 @@ function SubcontTrackingContent() {
       return <EmptyState title={LOAD_FAILED_TITLE} description={LOAD_FAILED_DESCRIPTION} />;
     }
 
+    if (sortedRows.length === 0 && deadlineFilter !== "all") {
+      return (
+        <EmptyState
+          title={`Tidak ada item ${activeKpiLabel.toLowerCase()}`}
+          description={searchQuery ? "Tidak ada yang cocok dengan pencarian dan filter ini." : undefined}
+          action={
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => changeDeadlineFilter("all")}>
+              Hapus filter
+            </button>
+          }
+        />
+      );
+    }
+
     if (sortedRows.length === 0) {
       return (
         <EmptyState
@@ -579,43 +605,15 @@ function SubcontTrackingContent() {
       </div>
 
       {/* KPI Cards (Clean, Engineering Utilitarian) */}
-      <div className="kpi-grid">
-        <div className="card-static" style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 3 }}>
-          <div style={{ fontSize: 10, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-            Aktif di Subcont
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--color-text)" }}>
-            {totalActive}
-          </div>
-          <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-            Part sedang diproses luar
-          </div>
-        </div>
+      <KpiFilterCards active={deadlineFilter} onChange={changeDeadlineFilter} cards={kpiCards} />
 
-        <div className="card-static" style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 3 }}>
-          <div style={{ fontSize: 10, fontWeight: 600, color: "var(--color-status-in-progress)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-            Mendekati Deadline
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--color-status-in-progress)" }}>
-            {totalUrgent}
-          </div>
-          <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-            H-3 sampai Hari H
-          </div>
-        </div>
-
-        <div className="card-static" style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 3 }}>
-          <div style={{ fontSize: 10, fontWeight: 600, color: "var(--color-status-problem)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-            Overdue
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--color-status-problem)" }}>
-            {totalOverdue}
-          </div>
-          <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-            Melewati target kedatangan
-          </div>
-        </div>
-      </div>
+      {deadlineFilter !== "all" && (
+        <KpiFilterNotice
+          label={activeKpiLabel}
+          shown={sortedRows.length}
+          onClear={() => changeDeadlineFilter("all")}
+        />
+      )}
 
       {/* Toolbar: Grouping, Sorting, and Search */}
       <div className="tracker-toolbar">

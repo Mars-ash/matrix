@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { useProjectsReload } from "@/lib/projects-reload";
 import type { Project } from "@/lib/types";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
+import { collectPoTrackingRows, getPoTrackingDeadline } from "@/lib/po-tracking";
 import { getCalendarDayDiff } from "@/lib/format";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
@@ -77,53 +78,28 @@ function buildNotifications(projects: Project[]): NotifItem[] {
               });
             }
           }
-
-          // 2. Material Arrival notifications
-          for (const ctrl of item.controls) {
-            if ((ctrl.process === "Arrival" || ctrl.process === "Material" || ctrl.process === "PO") && ctrl.targetDate && ctrl.status !== "Done") {
-              const diffDays = getCalendarDayDiff(ctrl.targetDate, today);
-              const href = `/po-tracker?item=${item.id}#po-item-${item.id}`;
-              const supplierInfo = ctrl.poTracking?.supplier ? ` · ${ctrl.poTracking.supplier}` : "";
-
-              if (diffDays !== null && diffDays < 0) {
-                results.push({
-                  id: `${item.id}-${ctrl.process}`,
-                  label: item.description,
-                  joNumber: project.isSystem ? UNASSIGNED_JO_LABEL : jo.joNumber,
-                  type: "overdue",
-                  daysText: `Overdue ${Math.abs(diffDays)}d`,
-                  category: "po",
-                  href,
-                  subText: `${joLabel} · PO / Material${supplierInfo}`,
-                });
-              } else if (diffDays === 0) {
-                results.push({
-                  id: `${item.id}-${ctrl.process}`,
-                  label: item.description,
-                  joNumber: project.isSystem ? UNASSIGNED_JO_LABEL : jo.joNumber,
-                  type: "hday",
-                  daysText: "Hari H",
-                  category: "po",
-                  href,
-                  subText: `${joLabel} · PO / Material${supplierInfo}`,
-                });
-              } else if (diffDays !== null && diffDays <= 3) {
-                results.push({
-                  id: `${item.id}-${ctrl.process}`,
-                  label: item.description,
-                  joNumber: project.isSystem ? UNASSIGNED_JO_LABEL : jo.joNumber,
-                  type: "h3",
-                  daysText: `H-${diffDays}`,
-                  category: "po",
-                  href,
-                  subText: `${joLabel} · PO / Material${supplierInfo}`,
-                });
-              }
-            }
-          }
         }
       }
     }
+  }
+
+  // 2. PO / material arrival: the same rows and deadline rule as the PO Tracker,
+  // so the bell count matches the tracker's "Mendekati Arrival" + "Overdue" cards.
+  for (const row of collectPoTrackingRows(projects)) {
+    if (row.status === "Done") continue;
+    const deadline = getPoTrackingDeadline(row.targetArrival, row.arrivalStatus, today);
+    if (!deadline) continue;
+    const joLabel = row.project.isSystem || row.jo.joNumber === "TANPA-JO" ? UNASSIGNED_JO_LABEL : `JO ${row.jo.joNumber}`;
+    results.push({
+      id: `${row.item.id}-${row.process}`,
+      label: row.item.description,
+      joNumber: row.project.isSystem ? UNASSIGNED_JO_LABEL : row.jo.joNumber,
+      type: deadline.state === "overdue" ? "overdue" : deadline.state === "today" ? "hday" : "h3",
+      daysText: deadline.text,
+      category: "po",
+      href: `/po-tracker?item=${row.item.id}#po-item-${row.item.id}`,
+      subText: `${joLabel} · ${row.trackerLabel}${row.supplier ? ` · ${row.supplier}` : ""}`,
+    });
   }
 
   const order = { overdue: 0, hday: 1, h3: 2 };
@@ -156,6 +132,12 @@ function NotificationBell() {
     h3: "var(--color-status-in-progress)",
   };
 
+  const overdueCount = notifications.filter((n) => n.type === "overdue").length;
+  const bellLabel =
+    notifications.length === 0
+      ? "Notifikasi"
+      : `Notifikasi: ${notifications.length} deadline${overdueCount > 0 ? `, ${overdueCount} overdue` : ""}`;
+
   return (
     <div ref={ref} style={{ position: "relative" }}>
       <button
@@ -171,8 +153,10 @@ function NotificationBell() {
           display: "flex",
           alignItems: "center",
         }}
-        title="Notifikasi"
-        aria-label="Notifikasi"
+        title={bellLabel}
+        aria-label={bellLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
       >
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 2a5 5 0 0 0-5 5c0 4-2 5-2 5h14s-2-1-2-5a5 5 0 0 0-5-5" />
@@ -180,16 +164,11 @@ function NotificationBell() {
         </svg>
         {notifications.length > 0 && (
           <span
-            style={{
-              position: "absolute",
-              top: 2,
-              right: 2,
-              width: 8,
-              height: 8,
-              borderRadius: "50%",
-              backgroundColor: "var(--color-status-problem)",
-            }}
-          />
+            className={`notif-count ${overdueCount > 0 ? "has-overdue" : ""}`}
+            aria-hidden="true"
+          >
+            {notifications.length > 99 ? "99+" : notifications.length}
+          </span>
         )}
       </button>
 

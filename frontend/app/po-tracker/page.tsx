@@ -18,11 +18,13 @@ import { PoAddItemDialog } from "@/components/po-add-item-dialog";
 import { TrackerCard, TrackerEditButton } from "@/components/tracker-card";
 import { TrackerEditDialog, type TrackerEditValues } from "@/components/tracker-edit-dialog";
 import { useIsMobile } from "@/lib/use-is-mobile";
+import { KpiFilterCards, KpiFilterNotice, type DeadlineFilter } from "@/components/kpi-filter-cards";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
 import {
   collectPoTrackingRows,
   filterPoTrackingRows,
   getMissingPoFields,
+  getPoDeadlineBucket,
   getPoTrackingDeadline,
   isPoRowArchived,
   poRowKey,
@@ -56,6 +58,7 @@ function PoTrackerContent() {
 
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [groupMode, setGroupMode] = useState<GroupMode>("none");
+  const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>("all");
   const [sortMode, setSortMode] = useState<PoTrackingSortMode>("newest");
   const [editingRow, setEditingRow] = useState<PoTrackingRow | null>(null);
   const [viewingNotesRow, setViewingNotesRow] = useState<PoTrackingRow | null>(null);
@@ -128,10 +131,18 @@ function PoTrackerContent() {
     () => rows.filter((r) => !isPoRowArchived(r, recentlyDone, now)),
     [rows, recentlyDone, now]
   );
-  const visibleRows = useMemo(
-    () => sortPoTrackingRows(filterPoTrackingRows(activeRows, searchQuery), sortMode),
-    [activeRows, searchQuery, sortMode]
-  );
+  const visibleRows = useMemo(() => {
+    const searched = filterPoTrackingRows(activeRows, searchQuery);
+    const sliced =
+      deadlineFilter === "all" ? searched : searched.filter((r) => getPoDeadlineBucket(r) === deadlineFilter);
+    return sortPoTrackingRows(sliced, sortMode);
+  }, [activeRows, searchQuery, sortMode, deadlineFilter]);
+
+  // Selection is cleared on a filter change so a bulk action never reaches rows the user can no longer see.
+  const changeDeadlineFilter = (filter: DeadlineFilter) => {
+    setDeadlineFilter(filter);
+    setSelectedKeys(new Set());
+  };
   const doneCount = useMemo(() => rows.filter((r) => r.status === "Done").length, [rows]);
 
   const stats = useMemo(() => {
@@ -147,13 +158,20 @@ function PoTrackerContent() {
       }
 
       active++;
-      const deadline = getPoTrackingDeadline(row.targetArrival, row.arrivalStatus);
-      if (deadline?.state === "overdue") overdue++;
-      if (deadline?.state === "today" || deadline?.state === "soon") urgent++;
+      const bucket = getPoDeadlineBucket(row);
+      if (bucket === "overdue") overdue++;
+      if (bucket === "urgent") urgent++;
     }
 
     return { active, urgent, overdue, done };
   }, [rows]);
+
+  const kpiCards = [
+    { filter: "all" as const, label: "PO Aktif", shortLabel: "Aktif", value: stats.active, hint: "PO Mtl dan PO belum selesai" },
+    { filter: "urgent" as const, label: "Mendekati Arrival", shortLabel: "Mendekati", value: stats.urgent, hint: "H-3 sampai Hari H" },
+    { filter: "overdue" as const, label: "Overdue", shortLabel: "Overdue", value: stats.overdue, hint: "Melewati target kedatangan" },
+  ];
+  const activeKpiLabel = kpiCards.find((c) => c.filter === deadlineFilter)?.label ?? "";
 
   const updateRow = (
     row: PoTrackingRow,
@@ -417,6 +435,20 @@ function PoTrackerContent() {
       return <EmptyState title={LOAD_FAILED_TITLE} description={LOAD_FAILED_DESCRIPTION} />;
     }
 
+    if (visibleRows.length === 0 && deadlineFilter !== "all") {
+      return (
+        <EmptyState
+          title={`Tidak ada PO ${activeKpiLabel.toLowerCase()}`}
+          description={searchQuery ? "Tidak ada yang cocok dengan pencarian dan filter ini." : undefined}
+          action={
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => changeDeadlineFilter("all")}>
+              Hapus filter
+            </button>
+          }
+        />
+      );
+    }
+
     if (visibleRows.length === 0) {
       return (
         <EmptyState
@@ -492,31 +524,19 @@ function PoTrackerContent() {
         </div>
       </div>
 
-      <div className="kpi-grid">
-        <div className="card-static" style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 3 }}>
-          <div style={{ fontSize: 10, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-            PO Aktif
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--color-text)" }}>{stats.active}</div>
-          <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>PO Mtl dan PO belum selesai</div>
-        </div>
+      <KpiFilterCards
+        active={deadlineFilter}
+        onChange={changeDeadlineFilter}
+        cards={kpiCards}
+      />
 
-        <div className="card-static" style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 3 }}>
-          <div style={{ fontSize: 10, fontWeight: 600, color: "var(--color-status-in-progress)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-            Mendekati Arrival
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--color-status-in-progress)" }}>{stats.urgent}</div>
-          <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>H-3 sampai Hari H</div>
-        </div>
-
-        <div className="card-static" style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 3 }}>
-          <div style={{ fontSize: 10, fontWeight: 600, color: "var(--color-status-problem)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-            Overdue
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--color-status-problem)" }}>{stats.overdue}</div>
-          <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>Melewati target kedatangan</div>
-        </div>
-      </div>
+      {deadlineFilter !== "all" && (
+        <KpiFilterNotice
+          label={activeKpiLabel}
+          shown={visibleRows.length}
+          onClear={() => changeDeadlineFilter("all")}
+        />
+      )}
 
       <div className="tracker-toolbar">
         <div className="tracker-toolbar-left">
