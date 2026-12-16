@@ -884,6 +884,37 @@ input.no-spinner,
   color: var(--color-status-problem);
 }
 
+/* Status "-" (not applicable) reads as a quiet dash; it looks like a select again on hover or focus. */
+.status-select.is-na {
+  background-color: transparent;
+  background-image: none;
+}
+
+.status-select.is-na:hover,
+.status-select.is-na:focus {
+  background-color: var(--color-status-na-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' fill='%235c5b56' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+}
+
+.status-na-text {
+  display: inline-flex;
+  justify-content: center;
+  color: var(--color-text-muted);
+}
+
+/* In the desktop table an empty "add photo" button waits for row hover or keyboard focus.
+   Touch screens (no hover) keep it visible, and cells with photos always show their count. */
+@media (hover: hover) {
+  .control-table .photo-indicator.is-empty {
+    opacity: 0;
+  }
+
+  .control-table tr:hover .photo-indicator.is-empty,
+  .control-table tr:focus-within .photo-indicator.is-empty {
+    opacity: 1;
+  }
+}
+
 .photo-count {
   background: var(--color-accent);
   color: #fff;
@@ -2249,10 +2280,64 @@ input.no-spinner,
   color: var(--color-text-secondary);
 }
 
-.trial-entry-controls {
+/* Move up / move down / delete on trial report entries (components/reorder-controls.tsx). */
+.reorder-controls {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.reorder-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color 0.1s, border-color 0.1s, color 0.1s;
+}
+
+.reorder-btn:hover:not(:disabled) {
+  color: var(--color-text);
+  background: var(--color-bg-hover);
+}
+
+.reorder-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Delete sits a little apart so a slip off "move down" does not land on it. */
+.reorder-btn.is-danger {
+  margin-left: 4px;
+  color: var(--color-status-problem);
+}
+
+.reorder-btn.is-danger:hover:not(:disabled) {
+  color: var(--color-status-problem);
+  background: var(--color-status-problem-bg);
+  border-color: var(--color-status-problem);
+}
+
+/* Finger-sized on phones and touch screens. */
+@media (max-width: 768px), (pointer: coarse) {
+  .reorder-controls {
+    gap: 6px;
+  }
+
+  .reorder-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .reorder-btn.is-danger {
+    margin-left: 10px;
+  }
 }
 
 .trial-action-meta-fields {
