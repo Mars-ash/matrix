@@ -9,6 +9,8 @@ class JOResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $isCustomer = (bool) $request->user()?->isCustomer();
+
         return [
             'id' => $this->id,
             'projectId' => $this->project_id,
@@ -18,8 +20,15 @@ class JOResource extends JsonResource
             'targetDate' => $this->target_date?->format('Y-m-d'),
             'finishDate' => $this->finish_date?->format('Y-m-d'),
             'categories' => CategoryResource::collection($this->whenLoaded('categories')),
-            'trialSessions' => TrialSessionResource::collection($this->whenLoaded('trialSessions')),
-            'activities' => $this->relationLoaded('activities')
+            // Customers only get trial reports that were published to them.
+            'trialSessions' => TrialSessionResource::collection($this->whenLoaded(
+                'trialSessions',
+                fn () => $isCustomer
+                    ? $this->trialSessions->filter(fn ($s) => $s->published_snapshot !== null)->values()
+                    : $this->trialSessions
+            )),
+            // The activity log is internal.
+            'activities' => !$isCustomer && $this->relationLoaded('activities')
                 ? ActivityResource::collection($this->activities)
                 : [],
         ];

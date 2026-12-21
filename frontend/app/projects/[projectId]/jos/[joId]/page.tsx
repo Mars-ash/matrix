@@ -36,7 +36,7 @@ export default function JoDetailPage({ params }: PageProps) {
   const router = useRouter();
   const { projects } = useAppState();
   const dispatch = useAppDispatch();
-  const { isController } = useAuth();
+  const { isController, isCustomer } = useAuth();
 
   // Navigation & highlights
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
@@ -206,7 +206,7 @@ export default function JoDetailPage({ params }: PageProps) {
         progress={progress}
         problems={problems}
         isController={isController}
-        onOpenActivities={() => setIsActivityOpen(true)}
+        onOpenActivities={isCustomer ? undefined : () => setIsActivityOpen(true)}
         onFinishClick={() => setFinishConfirmOpen(true)}
         onDeleteClick={() => setDeleteConfirmOpen(true)}
       />

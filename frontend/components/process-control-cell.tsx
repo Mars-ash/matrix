@@ -25,7 +25,7 @@ export function ProcessControlCell({
   itemDescription,
   onStatusChange,
 }: ProcessControlCellProps) {
-  const { isViewer } = useAuth();
+  const { isViewer, isCustomer } = useAuth();
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const [noteDialogOpen, setNoteDialogOpen] = useState(false);
   const photoCount = control.photos?.length ?? 0;
@@ -39,7 +39,8 @@ export function ProcessControlCell({
   // not apply ("-") gets no "add photo" either. Empty buttons appear on row hover (globals.css).
   const showPhotoButton =
     !isExcludedProcess && (photoCount > 0 || (!isViewer && control.status !== "-"));
-  const showProblemNoteButton = control.status === "Problem";
+  // Problem notes are internal: customers see the Problem status but not the note.
+  const showProblemNoteButton = control.status === "Problem" && !isCustomer;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>

@@ -1189,6 +1189,138 @@ input.no-spinner,
   z-index: 100;
 }
 
+/* Header nav: three links fit one line on a phone only with the short label. */
+.nav-label-short {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .top-nav {
+    gap: 10px !important;
+  }
+
+  .nav-label-full {
+    display: none;
+  }
+
+  .nav-label-short {
+    display: inline;
+  }
+}
+
+/* Customer accounts page (app/accounts) */
+.account-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  background: var(--color-status-na-bg);
+}
+
+.account-status.is-active {
+  color: var(--color-status-done);
+  background: var(--color-status-done-bg);
+}
+
+.account-hint {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.account-hint.is-warning {
+  color: var(--color-status-in-progress);
+}
+
+.account-table td {
+  vertical-align: middle;
+}
+
+.account-table tr.is-inactive td,
+.account-card.is-inactive {
+  opacity: 0.6;
+}
+
+.account-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-card {
+  padding: 10px 12px;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.account-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-card-head > :first-child {
+  flex: 1;
+}
+
+.account-card-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.account-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+/* Usernames and passwords are read out and retyped: monospace avoids l/1/I mix-ups. */
+.credentials-input {
+  font-family: var(--font-mono);
+}
+
+.credentials-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.credentials-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--color-bg-wash);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.credentials-list dt {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-secondary);
+}
+
+.credentials-list dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  user-select: all;
+}
+
 /* KPI Grid & Tracker Toolbar */
 .kpi-grid {
   display: grid;

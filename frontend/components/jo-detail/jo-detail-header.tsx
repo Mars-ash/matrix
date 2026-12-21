@@ -13,7 +13,8 @@ export interface JoDetailHeaderProps {
   progress: number | null;
   problems: number;
   isController: boolean;
-  onOpenActivities: () => void;
+  /** Omitted for customers: the activity log is internal. */
+  onOpenActivities?: () => void;
   onFinishClick: () => void;
   onDeleteClick: () => void;
 }
@@ -190,13 +191,15 @@ export function JoDetailHeader({
             >
               Trial Reports
             </Link>
-            <button
-              className="btn btn-secondary"
-              onClick={onOpenActivities}
-              style={{ padding: "6px 12px", fontSize: 12 }}
-            >
-              Log Aktivitas & Problem
-            </button>
+            {onOpenActivities && (
+              <button
+                className="btn btn-secondary"
+                onClick={onOpenActivities}
+                style={{ padding: "6px 12px", fontSize: 12 }}
+              >
+                Log Aktivitas & Problem
+              </button>
+            )}
 
             {jo.finishDate ? (
               <span

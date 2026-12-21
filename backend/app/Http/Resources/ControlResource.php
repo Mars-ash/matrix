@@ -10,6 +10,20 @@ class ControlResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Customers see the status only: no problem notes, PO/supplier details or photos.
+        if ($request->user()?->isCustomer()) {
+            return [
+                'id' => $this->id,
+                'process' => $this->process,
+                'status' => $this->status,
+                'notes' => '',
+                'inProgressAt' => $this->in_progress_at?->toISOString(),
+                'targetDate' => $this->target_date?->format('Y-m-d'),
+                'poTracking' => null,
+                'photos' => [],
+            ];
+        }
+
         return [
             'id' => $this->id,
             'process' => $this->process,

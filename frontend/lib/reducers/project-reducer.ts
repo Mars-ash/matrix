@@ -2,6 +2,7 @@ import type { AppState, AppAction } from "../store-types";
 import type { Project, JO, Category, Item, Control, ProcessPhoto, TrialSession, TrialFinding } from "../types";
 import { findProjectAndJo, findCategoryContext, addActivity } from "./reducer-utils";
 import { uid } from "../format";
+import { isCustomerSession } from "../auth-storage";
 import { defaultControls } from "../category";
 import { isPoTrackingProcess, poTrackingLabel, isItemPoSent } from "../po-tracking";
 import { isItemSubcontSent } from "../subcont-tracking";
@@ -45,7 +46,10 @@ export function reduceProjectsAndJos(next: AppState, state: AppState, action: Ap
       const storedTrials = loadTrialSessionsFromStorage();
       const existingTrialsByJoNumber = new Map<string, TrialSession[]>();
       const existingTrialsById = new Map<string, TrialSession[]>();
-      for (const p of state.projects) {
+      // A customer sees exactly the published reports the backend returned: nothing already in
+      // memory (which may predate the login) is merged in.
+      const keepExisting = !isCustomerSession();
+      for (const p of keepExisting ? state.projects : []) {
         for (const j of p.jos || []) {
           if (j.trialSessions && j.trialSessions.length > 0) {
             existingTrialsByJoNumber.set(j.joNumber, j.trialSessions);

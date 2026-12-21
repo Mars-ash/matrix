@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\TrialSession;
+use App\Policies\TrialPolicy;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -19,6 +22,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // TrialPolicy does not follow the <Model>Policy naming, so it is registered by hand.
+        Gate::policy(TrialSession::class, TrialPolicy::class);
+
         RateLimiter::for('ocr', function (Request $request) {
             return Limit::perMinute(10)->by($request->user()?->id ?? $request->ip());
         });

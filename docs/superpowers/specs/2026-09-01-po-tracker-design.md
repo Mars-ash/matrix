@@ -18,7 +18,7 @@ Create a dedicated page:
 /po-tracker
 ```
 
-The page includes both procurement sources:
+The page inaludes both procurement sources:
 
 - Part rows: `Material` process, displayed as `PO Mtl`
 - Component rows: `PO` process, displayed as `PO`
