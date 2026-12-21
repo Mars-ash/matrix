@@ -360,15 +360,34 @@ export interface Project {
 }
 
 /** User roles supported by MATRIX. */
-export type UserRole = "controller" | "viewer";
+/**
+ * controller: edits everything. viewer: internal read-only staff.
+ * customer: read-only, sees only its own projects (enforced by the backend).
+ */
+export type UserRole = "controller" | "viewer" | "customer";
 
 /** Authenticated user profile. */
 export interface AuthUser {
   id: number;
   name: string;
   username?: string;
-  email: string;
+  email: string | null;
   role: UserRole;
+  /** Set for customer accounts: the customer whose projects they see. */
+  customerName?: string | null;
+}
+
+/** A customer login, as managed on the Akun Customer page. */
+export interface CustomerAccount {
+  id: number;
+  name: string;
+  username: string;
+  email: string | null;
+  customerName: string;
+  isActive: boolean;
+  /** Projects this account can see; 0 usually means the customer name matches no project. */
+  projectCount: number;
+  createdAt?: string;
 }
 
 /** Partner types supported by Customer & Supplier Management. */

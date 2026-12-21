@@ -426,8 +426,16 @@ function LoadErrorBanner() {
   );
 }
 
+const NAV_LINK_STYLE = {
+  color: "var(--color-text)",
+  textDecoration: "none",
+  fontSize: 13,
+  fontWeight: 600,
+  whiteSpace: "nowrap",
+} as const;
+
 export function AppShell({ children, breadcrumbs }: AppShellProps) {
-  const { user, role, logout, isLoading } = useAuth();
+  const { user, logout, isLoading, isController, isCustomer } = useAuth();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const router = useRouter();
 
@@ -446,23 +454,37 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
             <span className="header-brand-title">MATRIX</span>
           </Link>
 
-          <nav style={{ display: "flex", gap: 12 }}>
-            <Link href="/po-tracker" style={{ color: "var(--color-text)", textDecoration: "none", fontSize: 13, fontWeight: 600 }}>
-              PO Tracker
-            </Link>
-            <Link href="/subcont" style={{ color: "var(--color-text)", textDecoration: "none", fontSize: 13, fontWeight: 600 }}>
-              SC Tracker
-            </Link>
-          </nav>
+          {!isCustomer && (
+            <nav className="top-nav" style={{ display: "flex", gap: 12 }}>
+              <Link href="/po-tracker" style={NAV_LINK_STYLE}>
+                PO Tracker
+              </Link>
+              <Link href="/subcont" style={NAV_LINK_STYLE}>
+                SC Tracker
+              </Link>
+              {isController && (
+                <Link href="/accounts" style={NAV_LINK_STYLE} aria-label="Akun Customer">
+                  <span className="nav-label-full">Akun Customer</span>
+                  <span className="nav-label-short" aria-hidden="true">
+                    Akun
+                  </span>
+                </Link>
+              )}
+            </nav>
+          )}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <NotificationBell />
+          {/* Deadlines come from PO/SC tracking, which is internal. */}
+          {!isCustomer && <NotificationBell />}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <div className="header-user-badge" style={{ textAlign: "right" }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text)" }}>
                 {user?.name || (user?.role === "controller" ? "Staff Engineering" : user?.role === "viewer" ? "Viewer" : "")}
               </div>
+              {isCustomer && user?.customerName && (
+                <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{user.customerName}</div>
+              )}
             </div>
             <button
               type="button"

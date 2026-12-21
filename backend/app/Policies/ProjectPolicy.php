@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 class ProjectPolicy
 {
@@ -12,9 +13,10 @@ class ProjectPolicy
         return true;
     }
 
-    public function view(User $user, Project $project): bool
+    /** Customers only see their own projects; a 404 keeps other customers' projects unlisted. */
+    public function view(User $user, Project $project): Response
     {
-        return true;
+        return $user->canSeeProject($project) ? Response::allow() : Response::denyAsNotFound();
     }
 
     public function create(User $user): bool

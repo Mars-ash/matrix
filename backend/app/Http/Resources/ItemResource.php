@@ -9,6 +9,8 @@ class ItemResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $isCustomer = (bool) $request->user()?->isCustomer();
+
         return [
             'id' => $this->id,
             'categoryId' => $this->category_id,
@@ -19,8 +21,9 @@ class ItemResource extends JsonResource
             'qty' => (int) $this->qty,
             'hrc' => $this->hrc ?? '',
             'isSubcont' => (bool) $this->is_subcont,
-            'subcontNotes' => $this->subcont_notes,
-            'subcontSupplier' => $this->subcont_supplier,
+            // Subcontractor names and notes are internal.
+            'subcontNotes' => $isCustomer ? null : $this->subcont_notes,
+            'subcontSupplier' => $isCustomer ? null : $this->subcont_supplier,
             'subcontStatus' => $this->subcont_status,
             'subcontProcess' => $this->subcont_process,
             'subcontDispatchDate' => $this->subcont_dispatch_date?->toISOString(),

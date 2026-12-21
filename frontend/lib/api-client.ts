@@ -9,6 +9,7 @@ import type {
   CategoryKind,
   CompanyEntity,
   ProcessPhoto,
+  CustomerAccount,
   Partner,
   PartnerType,
   PartnerStatus,
@@ -74,7 +75,7 @@ export interface OcrExtractedItem {
   hrc: string;
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
   status: number;
   data: unknown;
 
@@ -733,6 +734,42 @@ export const api = {
   async deletePartner(partnerId: string): Promise<{ message: string }> {
     return request<{ message: string }>(`/partners/${partnerId}`, {
       method: "DELETE",
+    });
+  },
+
+  // Customer accounts (controller only)
+  async getCustomerAccounts(): Promise<CustomerAccount[]> {
+    const res = await request<{ data: CustomerAccount[] }>("/customer-accounts");
+    return res.data;
+  },
+
+  async createCustomerAccount(payload: {
+    name: string;
+    username: string;
+    email?: string;
+    customerName: string;
+    password: string;
+  }): Promise<{ data: CustomerAccount; message: string }> {
+    return request<{ data: CustomerAccount; message: string }>("/customer-accounts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateCustomerAccount(
+    id: number,
+    payload: { name?: string; email?: string; customerName?: string; isActive?: boolean }
+  ): Promise<{ data: CustomerAccount; message: string }> {
+    return request<{ data: CustomerAccount; message: string }>(`/customer-accounts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async resetCustomerAccountPassword(id: number, password: string): Promise<{ message: string }> {
+    return request<{ message: string }>(`/customer-accounts/${id}/password`, {
+      method: "PUT",
+      body: JSON.stringify({ password }),
     });
   },
 };

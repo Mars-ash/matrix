@@ -174,9 +174,15 @@ class AuthTest extends TestCase
 
         $policy = new \App\Policies\ProjectPolicy();
 
-        // Both can view
-        $this->assertTrue($policy->view($controller, $project));
-        $this->assertTrue($policy->view($viewer, $project));
+        // Both staff roles can view any project; a customer only its own.
+        $this->assertTrue($policy->view($controller, $project)->allowed());
+        $this->assertTrue($policy->view($viewer, $project)->allowed());
+
+        $ownCustomer = new User(['role' => 'customer', 'customer_name' => 'customer a']);
+        $otherCustomer = new User(['role' => 'customer', 'customer_name' => 'Customer B']);
+        $this->assertTrue($policy->view($ownCustomer, $project)->allowed());
+        $this->assertTrue($policy->view($otherCustomer, $project)->denied());
+        $this->assertFalse($policy->create($ownCustomer));
 
         // Only controller can create / update / delete
         $this->assertTrue($policy->create($controller));
