@@ -1,8 +1,8 @@
 "use client";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
-import { JoCard } from "@/components/jo-card";
 import { JoCreateDialog } from "@/components/jo-create-dialog";
 import { ProjectCreateDialog } from "@/components/project-create-dialog";
 import { ProjectEditDialog } from "@/components/project-edit-dialog";
@@ -14,83 +14,232 @@ import { PartnerManagementDialog } from "@/components/partner-management-dialog"
 import { useAppState, useAppDispatch } from "@/lib/store";
 import { LOAD_FAILED_TITLE, LOAD_FAILED_DESCRIPTION } from "@/lib/projects-reload";
 import { useAuth } from "@/lib/auth";
-import { joProblemCount } from "@/lib/progress";
+import { joProblemCount, joProgress } from "@/lib/progress";
 import type { Project } from "@/lib/types";
 import { DashboardSkeleton } from "@/components/skeleton-loader";
 import { MainUnifiedSearch } from "@/components/main-unified-search";
 import { visibleProjects } from "@/lib/tracker-items";
 
+type JoEntry = Project["jos"][number];
+
+type SortKey =
+  | "projectName"
+  | "joNumber"
+  | "customer"
+  | "product"
+  | "progress"
+  | "problems";
+
+type SortDir = "asc" | "desc";
+
+interface FlatRow {
+  key: string;
+  project: Project;
+  jo: JoEntry | null;
+  progress: number;
+  problems: number;
+}
+
+const STANDARD_MOBILE_SORTS = new Set([
+  "default",
+  "projectName:asc",
+  "joNumber:asc",
+  "progress:asc",
+  "progress:desc",
+  "problems:desc",
+]);
+
+const SORT_LABELS: Record<SortKey, string> = {
+  projectName: "Project",
+  joNumber: "No. JO",
+  customer: "Customer",
+  product: "Produk",
+  progress: "Progress",
+  problems: "Problem",
+};
+
+function clampProgress(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function getProgressColor(pct: number): string {
+  if (pct >= 100) return "var(--color-progress-done)";
+  if (pct >= 50) return "var(--color-progress-mid)";
+  return "var(--color-progress-low)";
+}
+
+function CompanyBadge({ company }: { company?: string | null }) {
+  if (!company) return null;
+  const variant =
+    company === "BMI"
+      ? "company-badge-bmi"
+      : company === "BKP"
+      ? "company-badge-bkp"
+      : "company-badge-default";
+  return <span className={`company-badge ${variant}`}>{company}</span>;
+}
+
+function ProgressBar({ progress }: { progress: number }) {
+  const pct = clampProgress(progress);
+  const color = getProgressColor(pct);
+  const isDone = pct >= 100;
+  return (
+    <div className="progress-cell">
+      <div
+        className="progress-track"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className="progress-fill"
+          style={{ width: `${pct}%`, backgroundColor: color }}
+        />
+      </div>
+      <span
+        className="progress-label"
+        style={isDone ? { color: "var(--color-progress-done-text)" } : undefined}
+      >
+        {pct}%
+      </span>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
+  const router = useRouter();
   const { projects: allProjects, isHydrated, loadError } = useAppState();
   const projects = useMemo(() => visibleProjects(allProjects), [allProjects]);
   const dispatch = useAppDispatch();
   const { isController } = useAuth();
+
   const [createOpen, setCreateOpen] = useState(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [createJoProjectId, setCreateJoProjectId] = useState<string | undefined>(undefined);
   const [newDataOpen, setNewDataOpen] = useState(false);
   const [partnerDialogOpen, setPartnerDialogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [problemOnly, setProblemOnly] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [deleteProjectTarget, setDeleteProjectTarget] = useState<Project | null>(null);
   const [editProjectTarget, setEditProjectTarget] = useState<Project | null>(null);
-  const [expandedProjectIds, setExpandedProjectIds] = useState<Set<string>>(new Set());
 
-  const toggleProject = (projectId: string) => {
-    setExpandedProjectIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(projectId)) {
-        next.delete(projectId);
+  const totalArchivedJos = useMemo(
+    () => projects.flatMap((p) => p.jos).filter((j) => Boolean(j.finishDate)).length,
+    [projects]
+  );
+
+  const activeProjects = useMemo(
+    () =>
+      projects
+        .map((p) => {
+          const activeJos = p.jos.filter((jo) => !jo.finishDate);
+          return { ...p, jos: activeJos, totalOriginalJos: p.jos.length };
+        })
+        .filter((p) => p.totalOriginalJos === 0 || p.jos.length > 0),
+    [projects]
+  );
+
+  const allActiveRows = useMemo<FlatRow[]>(() => {
+    const rows: FlatRow[] = [];
+    for (const project of activeProjects) {
+      if (project.jos.length === 0) {
+        rows.push({
+          key: `project-${project.id}`,
+          project,
+          jo: null,
+          progress: 0,
+          problems: 0,
+        });
       } else {
-        next.add(projectId);
+        for (const jo of project.jos) {
+          rows.push({
+            key: `jo-${project.id}-${jo.id}`,
+            project,
+            jo,
+            progress: clampProgress(joProgress(jo) ?? 0),
+            problems: joProblemCount(jo),
+          });
+        }
       }
-      return next;
-    });
-  };
-
-  const totalArchivedJos = projects.flatMap((p) => p.jos).filter((j) => Boolean(j.finishDate)).length;
-
-  const activeProjects = projects
-    .map((p) => {
-      const activeJos = p.jos.filter((jo) => !jo.finishDate);
-      return { ...p, jos: activeJos, totalOriginalJos: p.jos.length };
-    })
-    .filter((p) => p.totalOriginalJos === 0 || p.jos.length > 0);
-
-  const isAllCollapsed =
-    activeProjects.length > 0 &&
-    activeProjects.every((p) => !expandedProjectIds.has(p.id));
-
-  const toggleAllProjects = () => {
-    if (isAllCollapsed) {
-      setExpandedProjectIds(new Set(activeProjects.map((p) => p.id)));
-    } else {
-      setExpandedProjectIds(new Set());
     }
-  };
+    return rows;
+  }, [activeProjects]);
 
-  const filteredProjects = activeProjects.map(p => {
-    if (!searchQuery.trim()) return p;
-    const q = searchQuery.toLowerCase();
-    const projectMatches = p.name.toLowerCase().includes(q) ||
-      p.customer.toLowerCase().includes(q) ||
-      (p.company && p.company.toLowerCase().includes(q));
-    const matchingJos = p.jos.filter(jo =>
-      projectMatches ||
-      jo.joNumber.toLowerCase().includes(q) ||
-      jo.product.toLowerCase().includes(q) ||
-      jo.type.toLowerCase().includes(q)
-    );
-    return { ...p, jos: matchingJos };
-  }).filter(p => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    const projectMatches = p.name.toLowerCase().includes(q) ||
-      p.customer.toLowerCase().includes(q) ||
-      (p.company && p.company.toLowerCase().includes(q));
-    return projectMatches || p.jos.length > 0;
-  });
+  const totalActiveJos = useMemo(
+    () => allActiveRows.filter((r) => r.jo !== null).length,
+    [allActiveRows]
+  );
 
-  const allJos = filteredProjects.flatMap((p) => p.jos);
+  const totalActiveProblems = useMemo(
+    () => allActiveRows.reduce((sum, r) => sum + r.problems, 0),
+    [allActiveRows]
+  );
+
+  const displayedRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = allActiveRows.filter((row) => {
+      if (problemOnly && row.problems === 0) return false;
+      if (!q) return true;
+      const { project, jo } = row;
+      const projectMatches =
+        project.name.toLowerCase().includes(q) ||
+        project.customer.toLowerCase().includes(q) ||
+        (project.company ? project.company.toLowerCase().includes(q) : false);
+      if (projectMatches) return true;
+      if (!jo) return false;
+      return (
+        jo.joNumber.toLowerCase().includes(q) ||
+        jo.product.toLowerCase().includes(q) ||
+        jo.type.toLowerCase().includes(q)
+      );
+    });
+
+    if (!sortKey) return filtered;
+
+    return [...filtered].sort((a, b) => {
+      if (sortKey !== "projectName" && sortKey !== "customer") {
+        if (!a.jo && b.jo) return 1;
+        if (a.jo && !b.jo) return -1;
+      }
+
+      let cmp = 0;
+      switch (sortKey) {
+        case "projectName":
+          cmp = a.project.name.localeCompare(b.project.name, "id", {
+            sensitivity: "base",
+          });
+          break;
+        case "joNumber":
+          cmp = (a.jo?.joNumber ?? "").localeCompare(b.jo?.joNumber ?? "", "id", {
+            numeric: true,
+            sensitivity: "base",
+          });
+          break;
+        case "customer":
+          cmp = a.project.customer.localeCompare(b.project.customer, "id", {
+            sensitivity: "base",
+          });
+          break;
+        case "product":
+          cmp = (a.jo?.product ?? "").localeCompare(b.jo?.product ?? "", "id", {
+            sensitivity: "base",
+          });
+          break;
+        case "progress":
+          cmp = a.progress - b.progress;
+          break;
+        case "problems":
+          cmp = a.problems - b.problems;
+          break;
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [allActiveRows, searchQuery, problemOnly, sortKey, sortDir]);
+
   if (isHydrated === false) {
     return (
       <AppShell breadcrumbs={[{ label: "Dashboard" }]}>
@@ -99,42 +248,127 @@ export default function DashboardPage() {
     );
   }
 
-  const totalProblems = allJos.reduce((sum, jo) => sum + joProblemCount(jo), 0);
+  const handleSort = (key: SortKey) => {
+    if (sortKey !== key) {
+      setSortKey(key);
+      setSortDir("asc");
+    } else if (sortDir === "asc") {
+      setSortDir("desc");
+    } else {
+      setSortKey(null);
+      setSortDir("asc");
+    }
+  };
+
+  const handleMobileSortChange = (value: string) => {
+    if (value === "default") {
+      setSortKey(null);
+      setSortDir("asc");
+      return;
+    }
+    const [key, dir] = value.split(":") as [SortKey, SortDir];
+    setSortKey(key);
+    setSortDir(dir === "desc" ? "desc" : "asc");
+  };
+
+  const navigateToJo = (row: FlatRow) => {
+    if (!row.jo) return;
+    router.push(`/projects/${row.project.id}/jos/${row.jo.id}`);
+  };
+
+  const handleRowKeyDown = (e: React.KeyboardEvent, row: FlatRow) => {
+    if (!row.jo) return;
+    if (e.key === "Enter" || e.key === " ") {
+      const target = e.target as HTMLElement;
+      if (target !== e.currentTarget && target.closest('button, a, [role="menu"]')) {
+        return;
+      }
+      e.preventDefault();
+      navigateToJo(row);
+    }
+  };
+
+  const handleRowClick = (e: React.MouseEvent, row: FlatRow) => {
+    if (!row.jo) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button, a, [role="menu"], [role="menuitem"]')) {
+      return;
+    }
+    navigateToJo(row);
+  };
+
+  const renderSortTh = (key: SortKey, label: string, className?: string) => {
+    const isActive = sortKey === key;
+    const ariaSort = isActive
+      ? sortDir === "asc"
+        ? "ascending"
+        : "descending"
+      : "none";
+    const indicator = !isActive ? "↕" : sortDir === "asc" ? "▲" : "▼";
+
+    return (
+      <th aria-sort={ariaSort} className={className}>
+        <button
+          type="button"
+          className={`sort-th-btn ${isActive ? "is-active" : ""}`}
+          onClick={() => handleSort(key)}
+        >
+          <span>{label}</span>
+          <span className="sort-indicator" aria-hidden="true">
+            {indicator}
+          </span>
+        </button>
+      </th>
+    );
+  };
+
+  const mobileSortValue = sortKey ? `${sortKey}:${sortDir}` : "default";
+  const hasCustomMobileSort = !STANDARD_MOBILE_SORTS.has(mobileSortValue);
+
+  const emptyMessage =
+    projects.length === 0 && loadError
+      ? `${LOAD_FAILED_TITLE}. ${LOAD_FAILED_DESCRIPTION}`
+      : projects.length === 0
+      ? "Belum ada project. Buat project baru untuk memulai."
+      : totalArchivedJos > 0 && activeProjects.length === 0
+      ? "Semua Job Order telah selesai dan tersimpan di Arsip."
+      : problemOnly && !searchQuery.trim()
+      ? "Tidak ada JO dengan problem saat ini."
+      : "Tidak ada project atau JO yang sesuai dengan pencarian.";
+
+  const canResetFilters =
+    displayedRows.length === 0 && (problemOnly || searchQuery.trim().length > 0);
 
   return (
     <AppShell breadcrumbs={[{ label: "Dashboard" }]}>
-      {/* Header row */}
+      {/* Header row (Desktop: single row | Mobile: Title + Arsip + New row 1, Search row 2) */}
       <div className="dashboard-header">
-        <div>
+        <div className="dashboard-title-block">
           <h1>Project Control</h1>
-          <p
-            style={{
-              fontSize: 12,
-              color: "var(--color-text-muted)",
-              marginTop: 2,
-            }}
-          >
-            {activeProjects.length} project · {allJos.length} JO
-            {totalProblems > 0 && (
-              <span style={{ color: "var(--color-status-problem)", marginLeft: 8 }}>
-                {totalProblems} problem
-              </span>
+          <p className="dashboard-subtitle">
+            {activeProjects.length} project · {totalActiveJos} JO
+            {totalActiveProblems > 0 && (
+              <button
+                type="button"
+                className={`dashboard-problem-toggle ${problemOnly ? "is-active" : ""}`}
+                aria-pressed={problemOnly}
+                title={
+                  problemOnly
+                    ? "Tampilkan semua JO"
+                    : "Filter hanya JO dengan problem"
+                }
+                onClick={() => setProblemOnly((v) => !v)}
+              >
+                {totalActiveProblems} problem
+              </button>
             )}
           </p>
         </div>
+
         <div className="dashboard-controls">
           <Link
             href="/archive"
-            className="btn btn-secondary btn-sm"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              textDecoration: "none",
-              fontSize: 12,
-              padding: "4px 10px",
-              whiteSpace: "nowrap",
-            }}
+            className="btn btn-secondary btn-sm dashboard-archive-btn"
             title="Buka halaman arsip project & JO yang sudah selesai"
           >
             <svg
@@ -147,6 +381,7 @@ export default function DashboardPage() {
               strokeLinecap="round"
               strokeLinejoin="round"
               style={{ flexShrink: 0 }}
+              aria-hidden="true"
             >
               <polyline points="21 8 21 21 3 21 3 8" />
               <rect x="1" y="3" width="22" height="5" />
@@ -154,172 +389,296 @@ export default function DashboardPage() {
             </svg>
             <span>Arsip</span>
             {totalArchivedJos > 0 && (
-              <span
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  background: "var(--color-bg-hover)",
-                  color: "var(--color-text)",
-                  padding: "1px 6px",
-                  borderRadius: "10px",
-                  marginLeft: 2,
-                }}
-              >
-                {totalArchivedJos}
-              </span>
+              <span className="dashboard-archive-count">{totalArchivedJos}</span>
             )}
           </Link>
-          {activeProjects.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={toggleAllProjects}
-              style={{ fontSize: 12, padding: "4px 10px", whiteSpace: "nowrap" }}
-              title={isAllCollapsed ? "Buka semua daftar JO" : "Tutup semua daftar JO"}
-            >
-              {isAllCollapsed ? "Buka Semua" : "Tutup Semua"}
-            </button>
-          )}
+
           <MainUnifiedSearch
             projects={projects}
             value={searchQuery}
             onChange={setSearchQuery}
           />
+
           {isController && (
-            <NewItemMenu
-              onNewProject={() => setCreateProjectOpen(true)}
-              onNewJo={() => setCreateOpen(true)}
-              onNewData={() => setNewDataOpen(true)}
-              onManagePartners={() => setPartnerDialogOpen(true)}
-            />
+            <div className="dashboard-new-btn">
+              <NewItemMenu
+                onNewProject={() => setCreateProjectOpen(true)}
+                onNewJo={() => setCreateOpen(true)}
+                onNewData={() => setNewDataOpen(true)}
+                onManagePartners={() => setPartnerDialogOpen(true)}
+              />
+            </div>
           )}
         </div>
       </div>
 
-      {/* Project sections */}
-      {filteredProjects.map((project) => {
-        const isCollapsed = !searchQuery.trim() && !expandedProjectIds.has(project.id);
-        return (
-          <section key={project.id} style={{ marginBottom: isCollapsed ? 12 : 28 }}>
-            <div
-              className={`project-section-header ${isCollapsed ? "is-collapsed" : ""}`}
-              onClick={() => toggleProject(project.id)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  toggleProject(project.id);
-                }
-              }}
-              aria-expanded={!isCollapsed}
-              aria-label={`${isCollapsed ? "Buka" : "Tutup"} daftar JO ${project.name}`}
-            >
-              <span
-                className={`project-toggle-chevron ${isCollapsed ? "is-collapsed" : ""}`}
-                aria-hidden="true"
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <polyline points="6 8 10 12 14 8" />
-                </svg>
-              </span>
-              <h2 style={{ margin: 0 }}>{project.name}</h2>
-              {project.company && (
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: "2px 7px",
-                    borderRadius: "var(--radius-sm)",
-                    background: project.company === "BMI" ? "var(--color-status-done-bg)" : "var(--color-status-not-started-bg)",
-                    color: project.company === "BMI" ? "var(--color-status-done)" : "var(--color-status-not-started)",
-                    border: `1px solid ${project.company === "BMI" ? "rgba(13, 124, 74, 0.3)" : "rgba(37, 99, 235, 0.3)"}`,
-                    letterSpacing: "0.04em",
-                  }}
-                >
-                  {project.company}
-                </span>
-              )}
-              <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-                {project.customer} · {project.jos.length} JO
-              </span>
-              {isController && (
-                <RowActionsMenu
-                  label={`Aksi project ${project.name}`}
-                  actions={[
-                    { label: "Edit nama project", onSelect: () => setEditProjectTarget(project) },
-                    { label: "Hapus project", onSelect: () => setDeleteProjectTarget(project), danger: true },
-                  ]}
-                />
-              )}
-            </div>
-
-            {!isCollapsed && (
-              project.jos.length === 0 ? (
-                <div
-                  style={{
-                    padding: "20px",
-                    textAlign: "center",
-                    color: "var(--color-text-muted)",
-                    fontSize: 12,
-                    border: "1px dashed var(--color-border)",
-                    borderRadius: "var(--radius-lg)",
-                  }}
-                >
-                  Belum ada JO
-                </div>
-              ) : (
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))",
-                    gap: 10,
-                  }}
-                >
-                  {project.jos.map((jo) => (
-                    <JoCard
-                      key={jo.id}
-                      jo={jo}
-                      projectId={project.id}
-                      projectName={project.name}
-                      customer={project.customer}
-                    />
-                  ))}
-                </div>
-              )
-            )}
-          </section>
-        );
-      })}
-
-      {filteredProjects.length === 0 && (
-        <div
-          style={{
-            padding: "40px",
-            textAlign: "center",
-            color: "var(--color-text-muted)",
-            fontSize: 13,
-          }}
-        >
-          {projects.length === 0 && loadError
-            ? `${LOAD_FAILED_TITLE}. ${LOAD_FAILED_DESCRIPTION}`
-            : projects.length === 0
-            ? "Belum ada project. Buat project baru untuk memulai."
-            : totalArchivedJos > 0 && activeProjects.length === 0
-              ? "Semua Job Order telah selesai dan tersimpan di Arsip."
-              : "Tidak ada project atau JO yang sesuai dengan pencarian."}
+      {/* Desktop active problem filter chip */}
+      {problemOnly && (
+        <div className="dashboard-filter-notice">
+          <span>
+            Filter aktif: <strong>Problem</strong>
+          </span>
+          <button
+            type="button"
+            className="dashboard-filter-clear"
+            onClick={() => setProblemOnly(false)}
+            aria-label="Hapus filter Problem"
+          >
+            ×
+          </button>
         </div>
       )}
 
+      {/* Desktop View: Option 3 Flat Combined Table (7 columns) */}
+      <div className="desktop-table-view">
+        {displayedRows.length === 0 ? (
+          <div className="dashboard-empty-state">
+            <p>{emptyMessage}</p>
+            {canResetFilters && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ marginTop: 12 }}
+                onClick={() => {
+                  setSearchQuery("");
+                  setProblemOnly(false);
+                }}
+              >
+                Reset filter
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="flat-table-scroll">
+            <table className="flat-control-table">
+              <thead>
+                <tr>
+                  {renderSortTh("projectName", "Project")}
+                  {renderSortTh("joNumber", "No. JO", "col-jo")}
+                  {renderSortTh("customer", "Customer")}
+                  {renderSortTh("product", "Produk")}
+                  {renderSortTh("progress", "Progress", "col-progress")}
+                  {renderSortTh("problems", "Problem", "col-problem")}
+                  {isController && <th className="col-actions">Aksi</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {displayedRows.map((row) => {
+                  const isClickable = row.jo !== null;
+                  return (
+                    <tr
+                      key={row.key}
+                      className={isClickable ? "is-clickable" : undefined}
+                      onClick={isClickable ? (e) => handleRowClick(e, row) : undefined}
+                      onKeyDown={isClickable ? (e) => handleRowKeyDown(e, row) : undefined}
+                      role={isClickable ? "link" : undefined}
+                      tabIndex={isClickable ? 0 : undefined}
+                      aria-label={
+                        row.jo
+                          ? `Buka JO ${row.jo.joNumber} — ${row.jo.product}`
+                          : undefined
+                      }
+                    >
+                      <td>
+                        <div className="project-name-cell">
+                          <span className="project-name-text">{row.project.name}</span>
+                          <CompanyBadge company={row.project.company} />
+                        </div>
+                      </td>
+                      <td className="col-jo">
+                        {row.jo ? (
+                          <span className="jo-mono-cell">{row.jo.joNumber}</span>
+                        ) : (
+                          <span className="cell-muted">—</span>
+                        )}
+                      </td>
+                      <td>{row.project.customer}</td>
+                      <td>
+                        {row.jo ? (
+                          row.jo.product
+                        ) : (
+                          <span className="cell-muted is-italic">Belum ada JO</span>
+                        )}
+                      </td>
+                      <td className="col-progress">
+                        {row.jo ? (
+                          <ProgressBar progress={row.progress} />
+                        ) : (
+                          <span className="cell-muted">—</span>
+                        )}
+                      </td>
+                      <td className="col-problem">
+                        {row.problems > 0 ? (
+                          <span className="problem-pill">{row.problems} problem</span>
+                        ) : (
+                          <span className="cell-muted">—</span>
+                        )}
+                      </td>
+                      {isController && (
+                        <td className="col-actions actions-cell">
+                          <RowActionsMenu
+                            label={`Aksi project ${row.project.name}`}
+                            actions={[
+                              {
+                                label: "Edit nama project",
+                                onSelect: () => setEditProjectTarget(row.project),
+                              },
+                              {
+                                label: "Hapus project",
+                                onSelect: () => setDeleteProjectTarget(row.project),
+                                danger: true,
+                              },
+                            ]}
+                          />
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Mobile View: Filter bar + Compact Cards (Zero <table>) */}
+      <div className="mobile-cards-view">
+        <div className="mobile-filter-bar">
+          <div className="mobile-filter-pills" role="group" aria-label="Filter status">
+            <button
+              type="button"
+              className={`mobile-filter-pill ${!problemOnly ? "is-active" : ""}`}
+              aria-pressed={!problemOnly}
+              onClick={() => setProblemOnly(false)}
+            >
+              Semua
+            </button>
+            <button
+              type="button"
+              className={`mobile-filter-pill ${problemOnly ? "is-active" : ""}`}
+              aria-pressed={problemOnly}
+              onClick={() => setProblemOnly(true)}
+            >
+              Problem
+            </button>
+          </div>
+
+          <select
+            className="select mobile-sort-select"
+            aria-label="Urutkan daftar JO"
+            value={mobileSortValue}
+            onChange={(e) => handleMobileSortChange(e.target.value)}
+          >
+            <option value="default">Urutkan: Default</option>
+            <option value="projectName:asc">Project (A–Z)</option>
+            <option value="joNumber:asc">No. JO (A–Z)</option>
+            <option value="progress:asc">Progress (Terendah)</option>
+            <option value="progress:desc">Progress (Tertinggi)</option>
+            <option value="problems:desc">Problem (Terbanyak)</option>
+            {hasCustomMobileSort && sortKey && (
+              <option value={mobileSortValue}>
+                {SORT_LABELS[sortKey]} ({sortDir === "asc" ? "A–Z / ↑" : "Z–A / ↓"})
+              </option>
+            )}
+          </select>
+        </div>
+
+        {displayedRows.length === 0 ? (
+          <div className="dashboard-empty-state">
+            <p>{emptyMessage}</p>
+            {canResetFilters && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ marginTop: 12 }}
+                onClick={() => {
+                  setSearchQuery("");
+                  setProblemOnly(false);
+                }}
+              >
+                Reset filter
+              </button>
+            )}
+          </div>
+        ) : (
+          displayedRows.map((row) => {
+            const isClickable = row.jo !== null;
+            return (
+              <article
+                key={row.key}
+                className={`mobile-jo-card ${isClickable ? "is-clickable" : ""}`}
+                onClick={isClickable ? (e) => handleRowClick(e, row) : undefined}
+                onKeyDown={isClickable ? (e) => handleRowKeyDown(e, row) : undefined}
+                role={isClickable ? "link" : undefined}
+                tabIndex={isClickable ? 0 : undefined}
+                aria-label={
+                  row.jo
+                    ? `Buka JO ${row.jo.joNumber} — ${row.jo.product}`
+                    : undefined
+                }
+              >
+                <div className="mobile-jo-card-head">
+                  <div className="mobile-jo-card-main">
+                    <div className="mobile-jo-card-title-row">
+                      <span className="mobile-jo-card-title">{row.project.name}</span>
+                      <CompanyBadge company={row.project.company} />
+                    </div>
+                    <div className="mobile-jo-card-meta">
+                      {row.jo ? (
+                        <>
+                          <span className="jo-mono-cell">{row.jo.joNumber}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{row.project.customer}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{row.jo.product}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{row.project.customer}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="is-italic">Belum ada JO</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {(row.problems > 0 || isController) && (
+                    <div className="mobile-jo-card-actions">
+                      {row.problems > 0 && (
+                        <span className="problem-pill">{row.problems} problem</span>
+                      )}
+                      {isController && (
+                        <RowActionsMenu
+                          label={`Aksi project ${row.project.name}`}
+                          actions={[
+                            {
+                              label: "Edit nama project",
+                              onSelect: () => setEditProjectTarget(row.project),
+                            },
+                            {
+                              label: "Hapus project",
+                              onSelect: () => setDeleteProjectTarget(row.project),
+                              danger: true,
+                            },
+                          ]}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {row.jo && (
+                  <div className="mobile-jo-card-foot">
+                    <ProgressBar progress={row.progress} />
+                  </div>
+                )}
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      {/* Existing dialogs untouched */}
       <ProjectCreateDialog
         open={createProjectOpen}
         onClose={() => setCreateProjectOpen(false)}
@@ -373,7 +732,6 @@ export default function DashboardPage() {
         }
         confirmText="Hapus"
       />
-
     </AppShell>
-  )
+  );
 }

@@ -437,6 +437,7 @@ const NAV_LINK_STYLE = {
 export function AppShell({ children, breadcrumbs }: AppShellProps) {
   const { user, logout, isLoading, isController, isCustomer } = useAuth();
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -445,11 +446,41 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
     }
   }, [isLoading, isSigningOut, user, router]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    const handleResize = () => {
+      if (window.innerWidth > 768) setMobileMenuOpen(false);
+    };
+    document.addEventListener("keydown", handleKey);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [mobileMenuOpen]);
+
+  const accountLabel =
+    user?.name ||
+    (user?.role === "controller"
+      ? "Staff Engineering"
+      : user?.role === "viewer"
+      ? "Viewer"
+      : "");
+
+  const handleLogout = () => {
+    setMobileMenuOpen(false);
+    setIsSigningOut(true);
+    logout();
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }} suppressHydrationWarning>
       {/* Top Header */}
       <header className="top-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        <div className="top-header-left">
           <Link href="/" className="header-brand">
             <span className="header-brand-title">MATRIX</span>
           </Link>
@@ -474,25 +505,26 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
           )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div className="top-header-right">
           {/* Deadlines come from PO/SC tracking, which is internal. */}
           {!isCustomer && <NotificationBell />}
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+
+          <div className="header-account-desktop">
             <div className="header-user-badge" style={{ textAlign: "right" }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text)" }}>
-                {user?.name || (user?.role === "controller" ? "Staff Engineering" : user?.role === "viewer" ? "Viewer" : "")}
+                {accountLabel}
               </div>
               {isCustomer && user?.customerName && (
-                <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{user.customerName}</div>
+                <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
+                  {user.customerName}
+                </div>
               )}
             </div>
             <button
               type="button"
+              className="header-logout-desktop"
               disabled={isSigningOut}
-              onClick={() => {
-                setIsSigningOut(true);
-                logout();
-              }}
+              onClick={handleLogout}
               title="Keluar"
               style={{
                 background: "none",
@@ -512,8 +544,102 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
               {isSigningOut ? "Keluar..." : "Keluar"}
             </button>
           </div>
+
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+          >
+            {mobileMenuOpen ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            )}
+          </button>
         </div>
       </header>
+
+      {/* Mobile slide-down drawer */}
+      {mobileMenuOpen && (
+        <>
+          <div
+            className="mobile-drawer-backdrop"
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div id="mobile-nav-drawer" className="mobile-drawer" role="dialog" aria-label="Menu navigasi">
+            {!isCustomer && (
+              <nav className="mobile-drawer-nav">
+                <Link
+                  href="/po-tracker"
+                  className="mobile-drawer-link"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  PO Tracker
+                </Link>
+                <Link
+                  href="/subcont"
+                  className="mobile-drawer-link"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  SC Tracker
+                </Link>
+                {isController && (
+                  <Link
+                    href="/accounts"
+                    className="mobile-drawer-link"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Akun Customer
+                  </Link>
+                )}
+              </nav>
+            )}
+            <div className="mobile-drawer-footer">
+              <div className="mobile-drawer-user">
+                <div className="mobile-drawer-user-name">{accountLabel}</div>
+                {isCustomer && user?.customerName && (
+                  <div className="mobile-drawer-user-sub">{user.customerName}</div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="mobile-drawer-logout-btn"
+                disabled={isSigningOut}
+                onClick={handleLogout}
+                title="Keluar"
+                aria-label="Keluar"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Main */}
       <main className="main-content">
