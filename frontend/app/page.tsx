@@ -472,7 +472,7 @@ export default function DashboardPage() {
                   {renderSortTh("joNumber", "No. JO", "col-jo")}
                   {renderSortTh("customer", "Customer")}
                   {renderSortTh("product", "Produk")}
-                  <th className="col-category">Kategori</th>
+                  <th className="col-category">Proses</th>
                   {renderSortTh("progress", "Progress", "col-progress")}
                   {renderSortTh("problems", "Problem", "col-problem")}
                   {isController && <th className="col-actions">Aksi</th>}
@@ -519,7 +519,7 @@ export default function DashboardPage() {
                         )}
                       </td>
                       <td className="col-category">
-                        {row.jo ? <strong>Total JO</strong> : <span className="cell-muted">—</span>}
+                        {row.jo ? <strong>Keseluruhan</strong> : <span className="cell-muted">—</span>}
                       </td>
                       <td className="col-progress">
                         {row.jo ? (
