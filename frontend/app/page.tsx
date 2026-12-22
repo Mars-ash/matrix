@@ -136,7 +136,9 @@ export default function DashboardPage() {
   const [newDataOpen, setNewDataOpen] = useState(false);
   const [partnerDialogOpen, setPartnerDialogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [problemOnly, setProblemOnly] = useState(false);
+  const [projectFilter, setProjectFilter] = useState("");
+  const [customerFilter, setCustomerFilter] = useState("");
+  const [problemFilter, setProblemFilter] = useState<"" | "yes" | "no">("");
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [deleteProjectTarget, setDeleteProjectTarget] = useState<Project | null>(null);
@@ -194,10 +196,26 @@ export default function DashboardPage() {
     [allActiveRows]
   );
 
+  const customerOptions = useMemo(
+    () =>
+      Array.from(new Set(activeProjects.map((p) => p.customer))).sort((a, b) =>
+        a.localeCompare(b, "id")
+      ),
+    [activeProjects]
+  );
+
+  // A selection that no longer exists (deleted or archived) falls back to "all".
+  const activeProjectFilter = activeProjects.some((p) => p.id === projectFilter)
+    ? projectFilter
+    : "";
+  const activeCustomerFilter = customerOptions.includes(customerFilter) ? customerFilter : "";
+
   const displayedRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = allActiveRows.filter((row) => {
-      if (problemOnly && row.problems === 0) return false;
+      if (activeProjectFilter && row.project.id !== activeProjectFilter) return false;
+      if (activeCustomerFilter && row.project.customer !== activeCustomerFilter) return false;
+      if (problemFilter && (row.problems > 0) !== (problemFilter === "yes")) return false;
       if (!q) return true;
       const { project, jo } = row;
       const projectMatches =
@@ -253,7 +271,15 @@ export default function DashboardPage() {
       }
       return sortDir === "asc" ? cmp : -cmp;
     });
-  }, [allActiveRows, searchQuery, problemOnly, sortKey, sortDir]);
+  }, [
+    allActiveRows,
+    searchQuery,
+    activeProjectFilter,
+    activeCustomerFilter,
+    problemFilter,
+    sortKey,
+    sortDir,
+  ]);
 
   if (isHydrated === false) {
     return (
@@ -347,12 +373,23 @@ export default function DashboardPage() {
       ? "Belum ada project. Buat project baru untuk memulai."
       : totalArchivedJos > 0 && activeProjects.length === 0
       ? "Semua Job Order telah selesai dan tersimpan di Arsip."
-      : problemOnly && !searchQuery.trim()
+      : problemFilter === "yes" &&
+        !activeProjectFilter &&
+        !activeCustomerFilter &&
+        !searchQuery.trim()
       ? "Tidak ada JO dengan problem saat ini."
       : "Tidak ada project atau JO yang sesuai dengan pencarian.";
 
-  const canResetFilters =
-    displayedRows.length === 0 && (problemOnly || searchQuery.trim().length > 0);
+  const hasFilters = Boolean(
+    activeProjectFilter || activeCustomerFilter || problemFilter || searchQuery.trim()
+  );
+
+  const resetFilters = () => {
+    setProjectFilter("");
+    setCustomerFilter("");
+    setProblemFilter("");
+    setSearchQuery("");
+  };
 
   return (
     <AppShell breadcrumbs={[{ label: "Dashboard" }]}>
@@ -365,14 +402,14 @@ export default function DashboardPage() {
             {totalActiveProblems > 0 && (
               <button
                 type="button"
-                className={`dashboard-problem-toggle ${problemOnly ? "is-active" : ""}`}
-                aria-pressed={problemOnly}
+                className={`dashboard-problem-toggle ${problemFilter === "yes" ? "is-active" : ""}`}
+                aria-pressed={problemFilter === "yes"}
                 title={
-                  problemOnly
+                  problemFilter === "yes"
                     ? "Tampilkan semua JO"
                     : "Filter hanya JO dengan problem"
                 }
-                onClick={() => setProblemOnly((v) => !v)}
+                onClick={() => setProblemFilter((v) => (v === "yes" ? "" : "yes"))}
               >
                 {totalActiveProblems} problem
               </button>
@@ -427,45 +464,96 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Desktop active problem filter chip */}
-      {problemOnly && (
-        <div className="dashboard-filter-notice">
-          <span>
-            Filter aktif: <strong>Problem</strong>
-          </span>
-          <button
-            type="button"
-            className="dashboard-filter-clear"
-            onClick={() => setProblemOnly(false)}
-            aria-label="Hapus filter Problem"
+      <div className="dashboard-filters">
+        <label className="dashboard-filter">
+          <span>Project</span>
+          <select
+            className="select"
+            value={activeProjectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
           >
-            ×
+            <option value="">Semua project</option>
+            {activeProjects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="dashboard-filter">
+          <span>Customer</span>
+          <select
+            className="select"
+            value={activeCustomerFilter}
+            onChange={(e) => setCustomerFilter(e.target.value)}
+          >
+            <option value="">Semua customer</option>
+            {customerOptions.map((customer) => (
+              <option key={customer} value={customer}>
+                {customer}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="dashboard-filter">
+          <span>Problem</span>
+          <select
+            className="select"
+            value={problemFilter}
+            onChange={(e) => setProblemFilter(e.target.value as "" | "yes" | "no")}
+          >
+            <option value="">Semua</option>
+            <option value="yes">Ada problem</option>
+            <option value="no">Tanpa problem</option>
+          </select>
+        </label>
+        <label className="dashboard-filter is-sort">
+          <span>Urutkan</span>
+          <select
+            className="select"
+            aria-label="Urutkan daftar JO"
+            value={mobileSortValue}
+            onChange={(e) => handleMobileSortChange(e.target.value)}
+          >
+            <option value="default">Default</option>
+            <option value="projectName:asc">Project (A–Z)</option>
+            <option value="joNumber:asc">No. JO (A–Z)</option>
+            <option value="progress:asc">Progress (Terendah)</option>
+            <option value="progress:desc">Progress (Tertinggi)</option>
+            <option value="problems:desc">Problem (Terbanyak)</option>
+            {hasCustomMobileSort && sortKey && (
+              <option value={mobileSortValue}>
+                {SORT_LABELS[sortKey]} ({sortDir === "asc" ? "A–Z / ↑" : "Z–A / ↓"})
+              </option>
+            )}
+          </select>
+        </label>
+        {hasFilters && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>
+            Reset filter
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Desktop View: Option 3 Flat Combined Table (7 columns) */}
+      {/* Desktop View: flat table, one group of rows per JO */}
       <div className="desktop-table-view">
         {displayedRows.length === 0 ? (
           <div className="dashboard-empty-state">
             <p>{emptyMessage}</p>
-            {canResetFilters && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ marginTop: 12 }}
-                onClick={() => {
-                  setSearchQuery("");
-                  setProblemOnly(false);
-                }}
-              >
-                Reset filter
-              </button>
-            )}
           </div>
         ) : (
           <div className="flat-table-scroll">
             <table className="flat-control-table">
+              <colgroup>
+                <col style={{ width: "17%" }} />
+                <col style={{ width: "10%" }} />
+                <col style={{ width: "14%" }} />
+                <col style={{ width: "15%" }} />
+                <col style={{ width: "15%" }} />
+                <col style={{ width: "17%" }} />
+                <col style={{ width: "9%" }} />
+                {isController && <col style={{ width: 56 }} />}
+              </colgroup>
               <thead>
                 <tr>
                   {renderSortTh("projectName", "Project")}
@@ -582,64 +670,11 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Mobile View: Filter bar + Compact Cards (Zero <table>) */}
+      {/* Mobile View: Compact Cards (Zero <table>) */}
       <div className="mobile-cards-view">
-        <div className="mobile-filter-bar">
-          <div className="mobile-filter-pills" role="group" aria-label="Filter status">
-            <button
-              type="button"
-              className={`mobile-filter-pill ${!problemOnly ? "is-active" : ""}`}
-              aria-pressed={!problemOnly}
-              onClick={() => setProblemOnly(false)}
-            >
-              Semua
-            </button>
-            <button
-              type="button"
-              className={`mobile-filter-pill ${problemOnly ? "is-active" : ""}`}
-              aria-pressed={problemOnly}
-              onClick={() => setProblemOnly(true)}
-            >
-              Problem
-            </button>
-          </div>
-
-          <select
-            className="select mobile-sort-select"
-            aria-label="Urutkan daftar JO"
-            value={mobileSortValue}
-            onChange={(e) => handleMobileSortChange(e.target.value)}
-          >
-            <option value="default">Urutkan: Default</option>
-            <option value="projectName:asc">Project (A–Z)</option>
-            <option value="joNumber:asc">No. JO (A–Z)</option>
-            <option value="progress:asc">Progress (Terendah)</option>
-            <option value="progress:desc">Progress (Tertinggi)</option>
-            <option value="problems:desc">Problem (Terbanyak)</option>
-            {hasCustomMobileSort && sortKey && (
-              <option value={mobileSortValue}>
-                {SORT_LABELS[sortKey]} ({sortDir === "asc" ? "A–Z / ↑" : "Z–A / ↓"})
-              </option>
-            )}
-          </select>
-        </div>
-
         {displayedRows.length === 0 ? (
           <div className="dashboard-empty-state">
             <p>{emptyMessage}</p>
-            {canResetFilters && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ marginTop: 12 }}
-                onClick={() => {
-                  setSearchQuery("");
-                  setProblemOnly(false);
-                }}
-              >
-                Reset filter
-              </button>
-            )}
           </div>
         ) : (
           displayedRows.map((row) => {
@@ -683,38 +718,52 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  {(row.problems > 0 || isController) && (
+                  {isController && (
                     <div className="mobile-jo-card-actions">
-                      {row.problems > 0 && (
-                        <span className="problem-pill">{row.problems} problem</span>
-                      )}
-                      {isController && (
-                        <RowActionsMenu
-                          label={`Aksi project ${row.project.name}`}
-                          actions={[
-                            {
-                              label: "Edit nama project",
-                              onSelect: () => setEditProjectTarget(row.project),
-                            },
-                            {
-                              label: "Hapus project",
-                              onSelect: () => setDeleteProjectTarget(row.project),
-                              danger: true,
-                            },
-                          ]}
-                        />
-                      )}
+                      <RowActionsMenu
+                        label={`Aksi project ${row.project.name}`}
+                        actions={[
+                          {
+                            label: "Edit nama project",
+                            onSelect: () => setEditProjectTarget(row.project),
+                          },
+                          {
+                            label: "Hapus project",
+                            onSelect: () => setDeleteProjectTarget(row.project),
+                            danger: true,
+                          },
+                        ]}
+                      />
                     </div>
                   )}
                 </div>
 
                 {row.jo && (
                   <div className="mobile-jo-card-foot">
-                    <ProgressBar progress={row.progress} />
-                    {partRows(row.jo).map((part) => (
-                      <div key={part.id} className="mobile-part-row">
-                        <span>{part.label}</span>
-                        {part.progress === null ? <span className="cell-muted">—</span> : <ProgressBar progress={part.progress} />}
+                    {[
+                      {
+                        id: "total",
+                        label: "Keseluruhan",
+                        progress: row.progress,
+                        problems: row.problems,
+                      },
+                      ...partRows(row.jo),
+                    ].map((line) => (
+                      <div
+                        key={line.id}
+                        className={`mobile-part-row ${line.id === "total" ? "is-total" : ""}`}
+                      >
+                        <span>{line.label}</span>
+                        {line.progress === null ? (
+                          <span className="cell-muted">—</span>
+                        ) : (
+                          <ProgressBar progress={line.progress} />
+                        )}
+                        {line.problems > 0 ? (
+                          <span className="problem-pill">{line.problems} problem</span>
+                        ) : (
+                          <span className="cell-muted">—</span>
+                        )}
                       </div>
                     ))}
                   </div>
