@@ -1373,7 +1373,7 @@ input.no-spinner,
 
 .flat-control-table {
   width: 100%;
-  min-width: 740px;
+  min-width: 880px;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -1464,6 +1464,23 @@ input.no-spinner,
   text-align: center;
   padding-left: 8px;
   padding-right: 8px;
+}
+
+.flat-control-table td[rowspan] {
+  vertical-align: top;
+}
+
+.flat-control-table .col-category {
+  white-space: nowrap;
+}
+
+.mobile-part-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
 }
 
 .project-name-cell {
