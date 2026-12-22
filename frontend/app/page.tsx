@@ -393,146 +393,148 @@ export default function DashboardPage() {
 
   return (
     <AppShell breadcrumbs={[{ label: "Dashboard" }]}>
-      {/* Header row (Desktop: single row | Mobile: Title + Arsip + New row 1, Search row 2) */}
-      <div className="dashboard-header">
-        <div className="dashboard-title-block">
-          <h1>Project Control</h1>
-          <p className="dashboard-subtitle">
-            {activeProjects.length} project · {totalActiveJos} JO
-            {totalActiveProblems > 0 && (
-              <button
-                type="button"
-                className={`dashboard-problem-toggle ${problemFilter === "yes" ? "is-active" : ""}`}
-                aria-pressed={problemFilter === "yes"}
-                title={
-                  problemFilter === "yes"
-                    ? "Tampilkan semua JO"
-                    : "Filter hanya JO dengan problem"
-                }
-                onClick={() => setProblemFilter((v) => (v === "yes" ? "" : "yes"))}
+      <div className="dashboard-top">
+        {/* Header row (Desktop: single row | Mobile: Title + Arsip + New row 1, Search row 2) */}
+        <div className="dashboard-header">
+          <div className="dashboard-title-block">
+            <h1>Project Control</h1>
+            <p className="dashboard-subtitle">
+              {activeProjects.length} project · {totalActiveJos} JO
+              {totalActiveProblems > 0 && (
+                <button
+                  type="button"
+                  className={`dashboard-problem-toggle ${problemFilter === "yes" ? "is-active" : ""}`}
+                  aria-pressed={problemFilter === "yes"}
+                  title={
+                    problemFilter === "yes"
+                      ? "Tampilkan semua JO"
+                      : "Filter hanya JO dengan problem"
+                  }
+                  onClick={() => setProblemFilter((v) => (v === "yes" ? "" : "yes"))}
+                >
+                  {totalActiveProblems} problem
+                </button>
+              )}
+            </p>
+          </div>
+
+          <div className="dashboard-controls">
+            <Link
+              href="/archive"
+              className="btn btn-secondary btn-sm dashboard-archive-btn"
+              title="Buka halaman arsip project & JO yang sudah selesai"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ flexShrink: 0 }}
+                aria-hidden="true"
               >
-                {totalActiveProblems} problem
-              </button>
+                <polyline points="21 8 21 21 3 21 3 8" />
+                <rect x="1" y="3" width="22" height="5" />
+                <line x1="10" y1="12" x2="14" y2="12" />
+              </svg>
+              <span>Arsip</span>
+              {totalArchivedJos > 0 && (
+                <span className="dashboard-archive-count">{totalArchivedJos}</span>
+              )}
+            </Link>
+
+            <MainUnifiedSearch
+              projects={projects}
+              value={searchQuery}
+              onChange={setSearchQuery}
+            />
+
+            {isController && (
+              <div className="dashboard-new-btn">
+                <NewItemMenu
+                  onNewProject={() => setCreateProjectOpen(true)}
+                  onNewJo={() => setCreateOpen(true)}
+                  onNewData={() => setNewDataOpen(true)}
+                  onManagePartners={() => setPartnerDialogOpen(true)}
+                />
+              </div>
             )}
-          </p>
+          </div>
         </div>
 
-        <div className="dashboard-controls">
-          <Link
-            href="/archive"
-            className="btn btn-secondary btn-sm dashboard-archive-btn"
-            title="Buka halaman arsip project & JO yang sudah selesai"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ flexShrink: 0 }}
-              aria-hidden="true"
+        <div className="dashboard-filters">
+          <label className="dashboard-filter">
+            <span>Project</span>
+            <select
+              className="select"
+              value={activeProjectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
             >
-              <polyline points="21 8 21 21 3 21 3 8" />
-              <rect x="1" y="3" width="22" height="5" />
-              <line x1="10" y1="12" x2="14" y2="12" />
-            </svg>
-            <span>Arsip</span>
-            {totalArchivedJos > 0 && (
-              <span className="dashboard-archive-count">{totalArchivedJos}</span>
-            )}
-          </Link>
-
-          <MainUnifiedSearch
-            projects={projects}
-            value={searchQuery}
-            onChange={setSearchQuery}
-          />
-
-          {isController && (
-            <div className="dashboard-new-btn">
-              <NewItemMenu
-                onNewProject={() => setCreateProjectOpen(true)}
-                onNewJo={() => setCreateOpen(true)}
-                onNewData={() => setNewDataOpen(true)}
-                onManagePartners={() => setPartnerDialogOpen(true)}
-              />
-            </div>
+              <option value="">Semua project</option>
+              {activeProjects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="dashboard-filter">
+            <span>Customer</span>
+            <select
+              className="select"
+              value={activeCustomerFilter}
+              onChange={(e) => setCustomerFilter(e.target.value)}
+            >
+              <option value="">Semua customer</option>
+              {customerOptions.map((customer) => (
+                <option key={customer} value={customer}>
+                  {customer}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="dashboard-filter">
+            <span>Problem</span>
+            <select
+              className="select"
+              value={problemFilter}
+              onChange={(e) => setProblemFilter(e.target.value as "" | "yes" | "no")}
+            >
+              <option value="">Semua</option>
+              <option value="yes">Ada problem</option>
+              <option value="no">Tanpa problem</option>
+            </select>
+          </label>
+          <label className="dashboard-filter is-sort">
+            <span>Urutkan</span>
+            <select
+              className="select"
+              aria-label="Urutkan daftar JO"
+              value={mobileSortValue}
+              onChange={(e) => handleMobileSortChange(e.target.value)}
+            >
+              <option value="default">Default</option>
+              <option value="projectName:asc">Project (A–Z)</option>
+              <option value="joNumber:asc">No. JO (A–Z)</option>
+              <option value="progress:asc">Progress (Terendah)</option>
+              <option value="progress:desc">Progress (Tertinggi)</option>
+              <option value="problems:desc">Problem (Terbanyak)</option>
+              {hasCustomMobileSort && sortKey && (
+                <option value={mobileSortValue}>
+                  {SORT_LABELS[sortKey]} ({sortDir === "asc" ? "A–Z / ↑" : "Z–A / ↓"})
+                </option>
+              )}
+            </select>
+          </label>
+          {hasFilters && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>
+              Reset filter
+            </button>
           )}
         </div>
-      </div>
-
-      <div className="dashboard-filters">
-        <label className="dashboard-filter">
-          <span>Project</span>
-          <select
-            className="select"
-            value={activeProjectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-          >
-            <option value="">Semua project</option>
-            {activeProjects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="dashboard-filter">
-          <span>Customer</span>
-          <select
-            className="select"
-            value={activeCustomerFilter}
-            onChange={(e) => setCustomerFilter(e.target.value)}
-          >
-            <option value="">Semua customer</option>
-            {customerOptions.map((customer) => (
-              <option key={customer} value={customer}>
-                {customer}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="dashboard-filter">
-          <span>Problem</span>
-          <select
-            className="select"
-            value={problemFilter}
-            onChange={(e) => setProblemFilter(e.target.value as "" | "yes" | "no")}
-          >
-            <option value="">Semua</option>
-            <option value="yes">Ada problem</option>
-            <option value="no">Tanpa problem</option>
-          </select>
-        </label>
-        <label className="dashboard-filter is-sort">
-          <span>Urutkan</span>
-          <select
-            className="select"
-            aria-label="Urutkan daftar JO"
-            value={mobileSortValue}
-            onChange={(e) => handleMobileSortChange(e.target.value)}
-          >
-            <option value="default">Default</option>
-            <option value="projectName:asc">Project (A–Z)</option>
-            <option value="joNumber:asc">No. JO (A–Z)</option>
-            <option value="progress:asc">Progress (Terendah)</option>
-            <option value="progress:desc">Progress (Tertinggi)</option>
-            <option value="problems:desc">Problem (Terbanyak)</option>
-            {hasCustomMobileSort && sortKey && (
-              <option value={mobileSortValue}>
-                {SORT_LABELS[sortKey]} ({sortDir === "asc" ? "A–Z / ↑" : "Z–A / ↓"})
-              </option>
-            )}
-          </select>
-        </label>
-        {hasFilters && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>
-            Reset filter
-          </button>
-        )}
       </div>
 
       {/* Desktop View: flat table, one group of rows per JO */}

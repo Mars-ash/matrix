@@ -1491,6 +1491,17 @@ input.no-spinner,
   display: none;
 }
 
+/* Desktop: Arsip, search and Tambah Baru share the row with the filters */
+@media (min-width: 769px) {
+  .dashboard-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-bottom: 12px; }
+  .dashboard-top .dashboard-header { display: contents; }
+  .dashboard-top .dashboard-title-block { flex-basis: 100%; margin-bottom: 6px; }
+  .dashboard-top .dashboard-filters { flex-wrap: nowrap; margin-bottom: 0; }
+  .dashboard-top .dashboard-filter { width: clamp(130px, 14vw, 200px); }
+  .dashboard-top .dashboard-controls { order: 1; flex: 1 1 338px; }
+  .dashboard-top .btn, .dashboard-top .select, .dashboard-top .input { height: 32px; }
+}
+
 .project-name-cell {
   display: inline-flex;
   align-items: center;
