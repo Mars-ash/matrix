@@ -14,7 +14,7 @@ import { PartnerManagementDialog } from "@/components/partner-management-dialog"
 import { useAppState, useAppDispatch } from "@/lib/store";
 import { LOAD_FAILED_TITLE, LOAD_FAILED_DESCRIPTION } from "@/lib/projects-reload";
 import { useAuth } from "@/lib/auth";
-import { joProblemCount, joProgress } from "@/lib/progress";
+import { categoryControls, categoryProgress, joProblemCount, joProgress } from "@/lib/progress";
 import type { Project } from "@/lib/types";
 import { DashboardSkeleton } from "@/components/skeleton-loader";
 import { MainUnifiedSearch } from "@/components/main-unified-search";
@@ -78,6 +78,21 @@ function CompanyBadge({ company }: { company?: string | null }) {
       ? "company-badge-bkp"
       : "company-badge-default";
   return <span className={`company-badge ${variant}`}>{company}</span>;
+}
+
+/** Part categories only; each one gets its own line under the JO. */
+function partRows(jo: JoEntry | null) {
+  return (jo?.categories ?? [])
+    .filter((category) => category.kind === "Part")
+    .map((category) => {
+      const progress = categoryProgress(category);
+      return {
+        id: category.id,
+        label: category.label,
+        progress: progress === null ? null : clampProgress(progress),
+        problems: categoryControls(category).filter((c) => c.status === "Problem").length,
+      };
+    });
 }
 
 function ProgressBar({ progress }: { progress: number }) {
@@ -457,6 +472,7 @@ export default function DashboardPage() {
                   {renderSortTh("joNumber", "No. JO", "col-jo")}
                   {renderSortTh("customer", "Customer")}
                   {renderSortTh("product", "Produk")}
+                  <th className="col-category">Kategori</th>
                   {renderSortTh("progress", "Progress", "col-progress")}
                   {renderSortTh("problems", "Problem", "col-problem")}
                   {isController && <th className="col-actions">Aksi</th>}
@@ -465,9 +481,11 @@ export default function DashboardPage() {
               <tbody>
                 {displayedRows.map((row) => {
                   const isClickable = row.jo !== null;
+                  const parts = partRows(row.jo);
+                  const span = 1 + parts.length;
                   return (
+                    <React.Fragment key={row.key}>
                     <tr
-                      key={row.key}
                       className={isClickable ? "is-clickable" : undefined}
                       onClick={isClickable ? (e) => handleRowClick(e, row) : undefined}
                       onKeyDown={isClickable ? (e) => handleRowKeyDown(e, row) : undefined}
@@ -479,26 +497,29 @@ export default function DashboardPage() {
                           : undefined
                       }
                     >
-                      <td>
+                      <td rowSpan={span}>
                         <div className="project-name-cell">
                           <span className="project-name-text">{row.project.name}</span>
                           <CompanyBadge company={row.project.company} />
                         </div>
                       </td>
-                      <td className="col-jo">
+                      <td rowSpan={span} className="col-jo">
                         {row.jo ? (
                           <span className="jo-mono-cell">{row.jo.joNumber}</span>
                         ) : (
                           <span className="cell-muted">—</span>
                         )}
                       </td>
-                      <td>{row.project.customer}</td>
-                      <td>
+                      <td rowSpan={span}>{row.project.customer}</td>
+                      <td rowSpan={span}>
                         {row.jo ? (
                           row.jo.product
                         ) : (
                           <span className="cell-muted is-italic">Belum ada JO</span>
                         )}
+                      </td>
+                      <td className="col-category">
+                        {row.jo ? <strong>Total JO</strong> : <span className="cell-muted">—</span>}
                       </td>
                       <td className="col-progress">
                         {row.jo ? (
@@ -515,7 +536,7 @@ export default function DashboardPage() {
                         )}
                       </td>
                       {isController && (
-                        <td className="col-actions actions-cell">
+                        <td rowSpan={span} className="col-actions actions-cell">
                           <RowActionsMenu
                             label={`Aksi project ${row.project.name}`}
                             actions={[
@@ -533,6 +554,26 @@ export default function DashboardPage() {
                         </td>
                       )}
                     </tr>
+                    {parts.map((part) => (
+                      <tr key={part.id} className="is-clickable part-row" onClick={(e) => handleRowClick(e, row)}>
+                        <td className="col-category">{part.label}</td>
+                        <td className="col-progress">
+                          {part.progress === null ? (
+                            <span className="cell-muted">—</span>
+                          ) : (
+                            <ProgressBar progress={part.progress} />
+                          )}
+                        </td>
+                        <td className="col-problem">
+                          {part.problems > 0 ? (
+                            <span className="problem-pill">{part.problems} problem</span>
+                          ) : (
+                            <span className="cell-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
@@ -670,6 +711,12 @@ export default function DashboardPage() {
                 {row.jo && (
                   <div className="mobile-jo-card-foot">
                     <ProgressBar progress={row.progress} />
+                    {partRows(row.jo).map((part) => (
+                      <div key={part.id} className="mobile-part-row">
+                        <span>{part.label}</span>
+                        {part.progress === null ? <span className="cell-muted">—</span> : <ProgressBar progress={part.progress} />}
+                      </div>
+                    ))}
                   </div>
                 )}
               </article>
