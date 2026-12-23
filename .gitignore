@@ -1,3 +1,4 @@
+
 # ---------------------------------------------------------------------------
 # Root .gitignore for Matrix Project Controlling (Frontend + Backend)
 # ---------------------------------------------------------------------------
@@ -73,11 +74,10 @@ backend/_ide_helper.php
 backend/Homestead.json
 backend/Homestead.yaml
 backend/database/backups/
-backend/database/seeders/
 
 # Local Test Reports & Context Snapshots
 .context/
-scripts/
+/scripts/
 .vite/
 results.json
 docs/
