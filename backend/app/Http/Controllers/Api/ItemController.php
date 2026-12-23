@@ -137,6 +137,7 @@ class ItemController extends Controller
             'data' => ItemResource::collection(
                 Item::with('controls.poTracking')
                     ->whereIn('id', array_map(fn ($i) => $i->id, $createdItems))
+                    ->orderBy('sort_order')
                     ->get()
             ),
             'message' => count($createdItems) . ' items added successfully.',

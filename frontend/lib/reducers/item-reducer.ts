@@ -47,18 +47,18 @@ export function reduceItems(next: AppState, state: AppState, action: AppAction):
       );
       if (!cat) return state;
 
-      if (action.tempItemIds && action.tempItemIds.length > 0) {
-        const tempSet = new Set(action.tempItemIds);
-        cat.items = cat.items.filter((i) => !tempSet.has(i.id));
-      }
-      for (const item of action.items) {
-        const idx = cat.items.findIndex((i) => i.id === item.id);
-        if (idx !== -1) {
-          cat.items[idx] = item;
-        } else {
-          cat.items.push(item);
+      // Ganti baris di posisinya semula, supaya urutan tidak ikut urutan response server.
+      const incoming = new Map(action.items.map((item) => [item.id, item]));
+      const tempSet = new Set(action.tempItemIds ?? []);
+      cat.items = cat.items.flatMap((current) => {
+        const saved = incoming.get(current.id);
+        if (saved) {
+          incoming.delete(current.id);
+          return [saved];
         }
-      }
+        return tempSet.has(current.id) ? [] : [current];
+      });
+      cat.items.push(...Array.from(incoming.values()));
       return next;
     }
 

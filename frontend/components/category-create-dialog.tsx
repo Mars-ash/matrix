@@ -6,13 +6,15 @@ import { useAppDispatch } from "@/lib/store";
 import { COMMON_PART_SUGGESTIONS, COMMON_COMPONENT_SUGGESTIONS } from "@/lib/category";
 
 interface CategoryCreateDialogProps {
+  onCreated?: (categoryId: string) => void;
   open: boolean;
   onClose: () => void;
   projectId: string;
   joId: string;
 }
 
-export function CategoryCreateDialog({ open, onClose, projectId, joId }: CategoryCreateDialogProps) {
+export function CategoryCreateDialog({
+  onCreated, open, onClose, projectId, joId }: CategoryCreateDialogProps) {
   const dispatch = useAppDispatch();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<CategoryKind>("Part");
@@ -42,10 +44,11 @@ export function CategoryCreateDialog({ open, onClose, projectId, joId }: Categor
       label: name.trim(),
       kind,
       isCustom: true,
+      onCreated,
     });
 
     handleClose();
-  }, [name, kind, dispatch, projectId, joId, handleClose]);
+  }, [name, kind, dispatch, projectId, joId, handleClose, onCreated]);
 
   const handleSelectSuggestion = useCallback((suggestion: string) => {
     setName(suggestion);
@@ -75,7 +78,7 @@ export function CategoryCreateDialog({ open, onClose, projectId, joId }: Categor
         }}
       >
         <div>
-          <label className="label">Jenis Kategori (Kind)</label>
+          <label className="label">Jenis Kategori</label>
           <div style={{ display: "flex", gap: 8 }}>
             {(["Part", "Component"] as const).map((k) => (
               <button
@@ -85,7 +88,7 @@ export function CategoryCreateDialog({ open, onClose, projectId, joId }: Categor
                 onClick={() => setKind(k)}
                 style={{ flex: 1 }}
               >
-                {k === "Part" ? "Part (Proses Standar)" : "Component (Beli / Subcont)"}
+                {k === "Part" ? "Part" : "Component"}
               </button>
             ))}
           </div>
@@ -100,7 +103,6 @@ export function CategoryCreateDialog({ open, onClose, projectId, joId }: Categor
               setName(e.target.value);
               setError("");
             }}
-            placeholder="Contoh: Part, Part Dies OP 10, Component"
             autoFocus
           />
           {error && <p className="error-text" style={{ marginTop: 4 }}>{error}</p>}

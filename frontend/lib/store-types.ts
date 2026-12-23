@@ -118,6 +118,8 @@ export type AppAction =
     }
   | {
       type: "ADD_CATEGORY";
+      /** Dipanggil setelah server memberi id asli kategori. */
+      onCreated?: (categoryId: string) => void;
       projectId: string;
       joId: string;
       label: string;

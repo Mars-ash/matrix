@@ -100,6 +100,7 @@ export function syncActionToBackend(
                 tempCategoryLabel: action.label,
                 category: res.data,
               });
+              action.onCreated?.(res.data.id);
             }
           })
           .catch((err) => {

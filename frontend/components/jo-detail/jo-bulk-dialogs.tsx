@@ -13,9 +13,6 @@ import { poTrackingLabel, isItemPoSent } from "@/lib/po-tracking";
 import { isItemSubcontSent } from "@/lib/subcont-tracking";
 
 const BULK_PROCESS_OPTIONS = [
-  { value: "Material", label: "Material" },
-  { value: "PO", label: "PO" },
-  { value: "Arrival", label: "Arrival" },
   { value: "Machining", label: "Machining" },
   { value: "Hardening", label: "Hardening" },
   { value: "Grinding", label: "Grinding" },
