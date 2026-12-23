@@ -49,11 +49,11 @@ describe("JoBulkStatusDialog", () => {
     expect(onSuccess).toHaveBeenCalled();
   });
 
-  it("does not ask for a target arrival when marking Material as not used", () => {
+  it("offers only the workshop processes, not Material, PO or Arrival", () => {
     renderDialog();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Material" }));
-    expect(screen.getByText("Target Arrival")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "-" } });
-    expect(screen.queryByText("Target Arrival")).not.toBeInTheDocument();
+    for (const name of ["Material", "PO", "Arrival"]) {
+      expect(screen.queryByRole("checkbox", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
   });
 });

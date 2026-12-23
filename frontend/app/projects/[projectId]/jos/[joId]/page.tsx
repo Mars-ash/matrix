@@ -407,6 +407,7 @@ export default function JoDetailPage({ params }: PageProps) {
 
       {/* Category Create Dialog */}
       <CategoryCreateDialog
+        onCreated={setAddDataCatId}
         open={categoryCreateOpen}
         onClose={() => setCategoryCreateOpen(false)}
         projectId={projectId}

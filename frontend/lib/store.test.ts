@@ -367,6 +367,32 @@ describe("ADD_ITEMS_BATCH", () => {
 });
 
 describe("SYNC_ITEMS_BATCH", () => {
+  it("keeps the dialog order when the server returns rows shuffled", () => {
+    const jo = state.projects[0].jos[0];
+    const cat = jo.categories[0];
+    const rows = ["a", "b", "c"].map((id) => ({
+      id, no: id, description: id, dimension: "", material: "", qty: 1, hrc: "",
+    }));
+    const added = reducer(state, {
+      type: "ADD_ITEMS_BATCH",
+      projectId,
+      joId: jo.id,
+      categoryId: cat.id,
+      items: rows,
+      kind: cat.kind,
+    });
+    const synced = reducer(added, {
+      type: "SYNC_ITEMS_BATCH",
+      projectId,
+      joId: jo.id,
+      categoryId: cat.id,
+      tempItemIds: ["a", "b", "c"],
+      items: [rows[2], rows[0], rows[1]].map((r) => ({ ...r, controls: [] })),
+    });
+    const ids = synced.projects[0].jos[0].categories[0].items.slice(-3).map((i) => i.id);
+    expect(ids).toEqual(["a", "b", "c"]);
+  });
+
   it("replaces temporary optimistic items with server items without duplicating", () => {
     const jo = state.projects[0].jos[0];
     const cat = jo.categories[0];
