@@ -547,14 +547,15 @@ export default function DashboardPage() {
           <div className="flat-table-scroll">
             <table className="flat-control-table">
               <colgroup>
-                <col style={{ width: "17%" }} />
-                <col style={{ width: "10%" }} />
-                <col style={{ width: "14%" }} />
-                <col style={{ width: "15%" }} />
-                <col style={{ width: "15%" }} />
-                <col style={{ width: "17%" }} />
-                <col style={{ width: "9%" }} />
-                {isController && <col style={{ width: 56 }} />}
+                {/* Kolom pendek dikunci; Customer, Produk, Proses, Progress berbagi sisa lebar sama rata */}
+                <col style={{ width: 150 }} />
+                <col style={{ width: 100 }} />
+                <col />
+                <col />
+                <col />
+                <col />
+                <col style={{ width: 110 }} />
+                {isController && <col style={{ width: 64 }} />}
               </colgroup>
               <thead>
                 <tr>

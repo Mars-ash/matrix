@@ -72,15 +72,18 @@ backend/bootstrap/cache/*.php
 backend/_ide_helper.php
 backend/Homestead.json
 backend/Homestead.yaml
+backend/database/backups/
+backend/database/seeders/
 
 # Local Test Reports & Context Snapshots
 .context/
-scripts/testing/*-results.json
+scripts/
 .vite/
 results.json
 docs/
 AGENTS/
 How to/
+
 
 # IDE & Tooling
 .vscode/*
@@ -92,3 +95,6 @@ How to/
 repomix*
 
 ocr-lab/
+.agents/
+.codex/
+skills-lock.json
