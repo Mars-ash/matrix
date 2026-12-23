@@ -1352,7 +1352,7 @@ input.no-spinner,
 
 .flat-control-table {
   width: 100%;
-  min-width: 920px;
+  min-width: 980px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 13px;
@@ -4137,4 +4137,8 @@ input::-ms-clear {
 
 .jo-category-section {
   scroll-margin-top: 84px;
+}
+
+.flat-control-table tbody tr:not(.part-row):not(:first-child) > td {
+  border-top: 2px solid color-mix(in srgb, var(--color-border) 60%, var(--color-text-muted));
 }
