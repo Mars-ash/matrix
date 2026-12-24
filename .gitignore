@@ -98,3 +98,9 @@ ocr-lab/
 .agents/
 .codex/
 skills-lock.json
+
+docker-compose.override.yml
+docker-compose.override.yml.example
+docker-compose.yml
+design-style.json
+.gitignore
