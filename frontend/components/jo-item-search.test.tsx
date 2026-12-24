@@ -48,7 +48,7 @@ describe("JoItemSearch component", () => {
     const { container } = render(<JoItemSearch categories={categories} onSelect={vi.fn()} />);
     const searchContainer = container.querySelector(".jo-search-container");
     expect(searchContainer).toBeInTheDocument();
-    expect(searchContainer).toHaveStyle({ position: "relative", zIndex: "40" });
+    expect(searchContainer).toHaveStyle({ position: "relative", zIndex: "32" });
   });
 
   it("shows results on typing and triggers onSelect when clicked", () => {

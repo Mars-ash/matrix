@@ -4132,7 +4132,9 @@ input::-ms-clear {
 /* JO Table category navigation and search stack */
 .jo-search-container {
   position: relative;
-  z-index: 40;
+  /* Above the table's sticky cells (30), below the mobile drawer (38-39) and the
+     fixed header (40), so it never covers the menu or the notification popup. */
+  z-index: 32;
 }
 
 .jo-category-section {
