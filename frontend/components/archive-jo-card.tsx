@@ -3,19 +3,17 @@ import React from "react";
 import Link from "next/link";
 import type { JO } from "@/lib/types";
 import { joProgress, joProblemCount } from "@/lib/progress";
+import { formatDisplayDate } from "@/lib/format";
 
 export function formatFinishDate(dateStr?: string): string {
   if (!dateStr) return "";
   const parts = dateStr.split("-");
-  if (parts.length === 3) {
-    if (parts[0].length === 4) {
-      const [y, m, d] = parts;
-      return `${d.padStart(2, "0")}-${m.padStart(2, "0")}-${y.slice(-2)}`;
-    }
+  // Older records may hold dd-mm-yyyy; normalise to yyyy-mm-dd first.
+  if (parts.length === 3 && parts[0].length !== 4 && parts[2].length === 4) {
     const [d, m, y] = parts;
-    return `${d.padStart(2, "0")}-${m.padStart(2, "0")}-${y.slice(-2)}`;
+    return formatDisplayDate(`${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`);
   }
-  return dateStr;
+  return formatDisplayDate(dateStr);
 }
 
 interface ArchiveJoCardProps {
@@ -100,8 +98,8 @@ export function ArchiveJoCard({
               <button
                 type="button"
                 className="jo-card-restore-btn"
-                title={`Restore JO ${jo.joNumber} ke aktif`}
-                aria-label={`Restore ${jo.joNumber}`}
+                title={`Pulihkan JO ${jo.joNumber} ke daftar aktif`}
+                aria-label={`Pulihkan JO ${jo.joNumber}`}
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -146,7 +144,7 @@ export function ArchiveJoCard({
                   <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                   <path d="M3 3v5h5" />
                 </svg>
-                <span>Restore</span>
+                <span>Pulihkan</span>
               </button>
             )}
           </div>
@@ -239,7 +237,7 @@ export function ArchiveJoCard({
                 borderRadius: "var(--radius-sm)",
               }}
             >
-              {problems} problem{problems > 1 ? "s" : ""}
+              {problems} problem
             </span>
           )}
         </div>

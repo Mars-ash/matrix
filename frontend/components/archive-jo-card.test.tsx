@@ -50,7 +50,7 @@ describe("ArchiveJoCard", () => {
     expect(screen.getByText("JO-2026-001")).toBeInTheDocument();
     expect(screen.getByText("Dies Stamping Upper Cover")).toBeInTheDocument();
     expect(screen.getByText("PROGRESSIVE")).toBeInTheDocument();
-    expect(screen.getByText("21-09-26")).toBeInTheDocument();
+    expect(screen.getByText("21 Sep 2026")).toBeInTheDocument();
     expect(screen.getByText(/PT Astra/i)).toBeInTheDocument();
     expect(screen.getByText(/Project Alpha/i)).toBeInTheDocument();
   });
@@ -66,7 +66,7 @@ describe("ArchiveJoCard", () => {
       />
     );
 
-    const restoreBtn = screen.getByRole("button", { name: /restore/i });
+    const restoreBtn = screen.getByRole("button", { name: /pulihkan/i });
     expect(restoreBtn).toBeInTheDocument();
 
     fireEvent.click(restoreBtn);

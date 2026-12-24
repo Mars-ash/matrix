@@ -3,11 +3,10 @@ import React, { useState, useCallback, useEffect } from "react";
 import { TrialFindingCard } from "./trial-finding-card";
 import { useAppDispatch } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { uid } from "@/lib/format";
+import { formatDisplayDateTime, uid } from "@/lib/format";
 import {
   sortTrialFindings,
   deriveTrialSessionStatus,
-  formatDateTimeDDMMYYYYHHmm,
   hasUnpublishedTrialChanges,
 } from "@/lib/trial-report";
 import type { TrialSession, TrialFinding } from "@/lib/types";
@@ -34,7 +33,7 @@ export function TrialReportEditor({
 
   const formatPublishedTimestamp = (iso?: string) => {
     if (!iso) return "Belum pernah";
-    return formatDateTimeDDMMYYYYHHmm(iso);
+    return formatDisplayDateTime(iso);
   };
 
   const handlePublishToViewer = () => {

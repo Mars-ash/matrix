@@ -1,5 +1,10 @@
 import type { Project, TrialSession } from "./types";
 import { uid } from "./format";
+import { isCustomerSession, isSessionSwitching } from "./auth-storage";
+
+// Local trial storage holds staff drafts (an offline backup that survives logout). A customer
+// account on the same browser must neither read it (drafts would be merged into its view) nor
+// write to it, so every entry point below returns early for customers.
 
 const DB_NAME = "matrix_trial_db_v1";
 const DB_VERSION = 1;
@@ -213,6 +218,7 @@ export async function saveTrialSessionsAsync(projects: Project[]): Promise<void>
  * Immediately updates in-memory cache and sequences async persistence.
  */
 export function saveTrialSessionsToStorage(projects: Project[]): void {
+  if (isCustomerSession() || isSessionSwitching()) return;
   updateTrialMemoryCache(projects);
   saveQueue = saveQueue.then(() => saveTrialSessionsAsync(projects)).catch(() => {});
 }
@@ -221,6 +227,7 @@ export function saveTrialSessionsToStorage(projects: Project[]): void {
  * Load trial sessions from IndexedDB.
  */
 export async function loadTrialSessionsFromIndexedDB(): Promise<Record<string, TrialSession[]>> {
+  if (isCustomerSession()) return {};
   if (!hasIndexedDB()) {
     return loadTrialSessionsFromStorage();
   }
@@ -264,6 +271,7 @@ export function clearTrialStorageCache(): void {
  * Synchronous load from memoryCache or localStorage.
  */
 export function loadTrialSessionsFromStorage(): Record<string, TrialSession[]> {
+  if (isCustomerSession()) return {};
   if (!isBrowser()) return memoryCache;
 
   let fromStorage: Record<string, TrialSession[]> = {};

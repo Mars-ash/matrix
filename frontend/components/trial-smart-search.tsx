@@ -287,7 +287,7 @@ export function TrialSmartSearch({
           ref={inputRef}
           className="input trial-smart-search-input"
           type="text"
-          placeholder="Search.."
+          placeholder="Cari..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => setFocused(true)}

@@ -25,7 +25,7 @@ export function ProcessControlCell({
   itemDescription,
   onStatusChange,
 }: ProcessControlCellProps) {
-  const { isViewer } = useAuth();
+  const { isViewer, isCustomer } = useAuth();
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const [noteDialogOpen, setNoteDialogOpen] = useState(false);
   const photoCount = control.photos?.length ?? 0;
@@ -35,9 +35,12 @@ export function ProcessControlCell({
     control.process === "Material" ||
     control.process === "Arrival";
 
-  // In viewer mode, hide the photo button completely if there are no photos attached
-  const showPhotoButton = !isExcludedProcess && (!isViewer || photoCount > 0);
-  const showProblemNoteButton = control.status === "Problem";
+  // Viewers only see the button when there is something to look at; a process that does
+  // not apply ("-") gets no "add photo" either. Empty buttons appear on row hover (globals.css).
+  const showPhotoButton =
+    !isExcludedProcess && (photoCount > 0 || (!isViewer && control.status !== "-"));
+  // Problem notes are internal: customers see the Problem status but not the note.
+  const showProblemNoteButton = control.status === "Problem" && !isCustomer;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
@@ -51,7 +54,7 @@ export function ProcessControlCell({
               className="problem-note-indicator"
               onClick={() => setNoteDialogOpen(true)}
               title={control.notes ? `Catatan Problem: ${control.notes}` : "Lihat / Edit Catatan Problem"}
-              aria-label={`Problem note for ${itemDescription} - ${control.process}`}
+              aria-label={`Catatan problem ${itemDescription} - ${control.process}`}
             >
               <svg
                 width="13"
@@ -74,10 +77,14 @@ export function ProcessControlCell({
           {showPhotoButton && (
             <button
               type="button"
-              className="photo-indicator"
+              className={`photo-indicator${photoCount === 0 ? " is-empty" : ""}`}
               onClick={() => setPhotoDialogOpen(true)}
-              title={photoCount > 0 ? `${photoCount} photo${photoCount !== 1 ? "s" : ""}` : "Add photo"}
-              aria-label={photoCount > 0 ? `View ${photoCount} photos for ${itemDescription}` : `Add photo for ${itemDescription}`}
+              title={photoCount > 0 ? `${photoCount} foto` : "Tambah foto"}
+              aria-label={
+                photoCount > 0
+                  ? `Lihat ${photoCount} foto ${itemDescription} - ${control.process}`
+                  : `Tambah foto ${itemDescription} - ${control.process}`
+              }
             >
               <svg
                 width="13"

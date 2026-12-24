@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\BulkActionController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ControlController;
+use App\Http\Controllers\Api\CustomerAccountController;
 use App\Http\Controllers\Api\ItemController;
 use App\Http\Controllers\Api\JOController;
 use App\Http\Controllers\Api\OcrController;
@@ -38,13 +39,18 @@ Route::prefix('auth')->group(function () {
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
-    // Read-only endpoints (Accessible to all authenticated users: controller & viewer)
+    // Read-only endpoints (all authenticated users). Customers are limited to their own
+    // projects by Project::visibleTo() and the view policies.
     Route::get('/projects', [ProjectController::class, 'index']);
     Route::get('/projects/{project}', [ProjectController::class, 'show']);
     Route::get('/jos/{jo}', [JOController::class, 'show']);
-    Route::get('/trackers/subcont', [SubcontTrackerController::class, 'index']);
-    Route::get('/trackers/po', [PoTrackerController::class, 'index']);
-    Route::get('/partners', [PartnerController::class, 'index']);
+
+    // Internal read-only data (controller & viewer; never customers)
+    Route::middleware('role.staff')->group(function () {
+        Route::get('/trackers/subcont', [SubcontTrackerController::class, 'index']);
+        Route::get('/trackers/po', [PoTrackerController::class, 'index']);
+        Route::get('/partners', [PartnerController::class, 'index']);
+    });
 
     // Trial Sessions (Read)
     Route::get('/jos/{jo}/trial-sessions', [TrialSessionController::class, 'index']);
@@ -52,6 +58,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     // Mutating endpoints (Strictly restricted to 'controller' role)
     Route::middleware('role.controller')->group(function () {
+        // Customer accounts
+        Route::get('/customer-accounts', [CustomerAccountController::class, 'index']);
+        Route::post('/customer-accounts', [CustomerAccountController::class, 'store']);
+        Route::patch('/customer-accounts/{user}', [CustomerAccountController::class, 'update']);
+        Route::put('/customer-accounts/{user}/password', [CustomerAccountController::class, 'resetPassword']);
+
         Route::post('/partners', [PartnerController::class, 'store']);
         Route::put('/partners/{partner}', [PartnerController::class, 'update']);
         Route::delete('/partners/{partner}', [PartnerController::class, 'destroy']);

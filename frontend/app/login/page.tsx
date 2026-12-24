@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 
 export default function LoginPage() {
-  const router = useRouter();
   const { login } = useAuth();
 
   const [username, setUsername] = useState("");
@@ -26,7 +24,9 @@ export default function LoginPage() {
     try {
       const success = await login(username, password);
       if (success) {
-        router.push("/");
+        // A full load, not router.push: the in-memory store may still hold the previous
+        // account's projects and trial drafts, and a customer must never see those.
+        window.location.replace("/");
       } else {
         setError("Username atau password yang Anda masukkan salah.");
       }
@@ -186,7 +186,7 @@ export default function LoginPage() {
               gap: 8,
             }}
           >
-            {loading ? "Memproses..." : "Sign In"}
+            {loading ? "Memproses..." : "Masuk"}
           </button>
         </form>
       </div>

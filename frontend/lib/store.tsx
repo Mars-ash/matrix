@@ -12,7 +12,9 @@ import type { Project } from "./types";
 import { INITIAL_PROJECTS } from "./mock-data";
 import { api } from "./api-client";
 import { useAuth } from "./auth";
+import { isSessionSwitching } from "./auth-storage";
 import { syncActionToBackend } from "./store-sync";
+import { ProjectsReloadContext } from "./projects-reload";
 
 // Re-export store types
 export type { AppState, AppAction, TrialEntrySection } from "./store-types";
@@ -49,6 +51,14 @@ import { reduceTrials } from "./reducers/trial-reducer";
 // Cache Key & Initial State
 // ---------------------------------------------------------------------------
 export const PROJECTS_CACHE_KEY = "matrix_projects_cache";
+
+/** Saves the project list for a fast first paint next time. Skipped while a login is switching accounts. */
+function writeProjectsCache(projects: Project[]): void {
+  if (typeof window === "undefined" || isSessionSwitching()) return;
+  try {
+    localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(projects));
+  } catch {}
+}
 
 export function getCachedProjects(): Project[] | null {
   if (typeof window === "undefined") return null;
@@ -103,10 +113,8 @@ function reducer(state: AppState, action: AppAction): AppState {
     saveTrialSessionsToStorage(result.projects);
   }
 
-  if (typeof window !== "undefined" && result !== state) {
-    try {
-      localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(result.projects));
-    } catch {}
+  if (result !== state) {
+    writeProjectsCache(result.projects);
   }
 
   return result;
@@ -144,10 +152,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Save current projects to localStorage whenever state changes
   useEffect(() => {
-    if (typeof window !== "undefined" && isHydratedRef.current && state.projects && state.projects.length > 0) {
-      try {
-        localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(state.projects));
-      } catch {}
+    if (isHydratedRef.current && state.projects && state.projects.length > 0) {
+      writeProjectsCache(state.projects);
     }
   }, [state.projects]);
 
@@ -186,6 +192,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Bumped by the "Coba lagi" button to re-run the backend sync below.
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [isReloading, setIsReloading] = React.useState(false);
+  const projectsReload = React.useMemo(
+    () => ({
+      reload: () => {
+        setIsReloading(true);
+        setReloadKey((k) => k + 1);
+      },
+      isReloading,
+    }),
+    [isReloading]
+  );
+
   // Sync state from backend once authenticated
   useEffect(() => {
     if (isAuthLoading) return;
@@ -202,25 +222,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (active) {
           rawDispatch({ type: "SET_PROJECTS", projects: res.data || [] });
           isHydratedRef.current = true;
-          try {
-            if (res.data && res.data.length > 0) {
-              localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(res.data));
-            }
-          } catch {}
+          if (res.data && res.data.length > 0) {
+            writeProjectsCache(res.data);
+          }
         }
       })
       .catch((err) => {
         if (active) {
           console.warn("Failed to fetch projects from backend:", err?.message || err);
+          rawDispatch({ type: "SET_LOAD_ERROR", error: err?.message || "Gagal memuat data" });
           rawDispatch({ type: "SET_HYDRATED", isHydrated: true });
           isHydratedRef.current = true;
         }
+      })
+      .finally(() => {
+        if (active) setIsReloading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [token, isAuthLoading]);
+  }, [token, isAuthLoading, reloadKey]);
 
   const stateRef = React.useRef(state);
   stateRef.current = state;
@@ -237,7 +259,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return (
     <StateContext.Provider value={state}>
       <DispatchContext.Provider value={dispatch}>
-        {children}
+        <ProjectsReloadContext.Provider value={projectsReload}>
+          {children}
+        </ProjectsReloadContext.Provider>
       </DispatchContext.Provider>
     </StateContext.Provider>
   );

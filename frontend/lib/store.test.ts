@@ -260,12 +260,8 @@ describe("ADD_ITEM", () => {
     const newItem = updatedCat.items.find((i) => i.description === "New Part");
     expect(newItem).toBeDefined();
     expect(newItem!.controls).toHaveLength(7); // Part = 7 processes
-    const mtl = newItem!.controls.find((c) => c.process === "Material")!;
-    const arr = newItem!.controls.find((c) => c.process === "Arrival")!;
-    expect(mtl.status).toBe("Not Started");
-    expect(arr.status).toBe("Not Started");
-    const others = newItem!.controls.filter((c) => c.process !== "Material" && c.process !== "Arrival");
-    expect(others.every((c) => c.status === "-")).toBe(true);
+    // Every process starts Not Started; the admin marks unused ones "-" (so progress is never overstated).
+    expect(newItem!.controls.every((c) => c.status === "Not Started")).toBe(true);
   });
 
   it("adds an item with 2 controls to a Component category", () => {
@@ -371,6 +367,32 @@ describe("ADD_ITEMS_BATCH", () => {
 });
 
 describe("SYNC_ITEMS_BATCH", () => {
+  it("keeps the dialog order when the server returns rows shuffled", () => {
+    const jo = state.projects[0].jos[0];
+    const cat = jo.categories[0];
+    const rows = ["a", "b", "c"].map((id) => ({
+      id, no: id, description: id, dimension: "", material: "", qty: 1, hrc: "",
+    }));
+    const added = reducer(state, {
+      type: "ADD_ITEMS_BATCH",
+      projectId,
+      joId: jo.id,
+      categoryId: cat.id,
+      items: rows,
+      kind: cat.kind,
+    });
+    const synced = reducer(added, {
+      type: "SYNC_ITEMS_BATCH",
+      projectId,
+      joId: jo.id,
+      categoryId: cat.id,
+      tempItemIds: ["a", "b", "c"],
+      items: [rows[2], rows[0], rows[1]].map((r) => ({ ...r, controls: [] })),
+    });
+    const ids = synced.projects[0].jos[0].categories[0].items.slice(-3).map((i) => i.id);
+    expect(ids).toEqual(["a", "b", "c"]);
+  });
+
   it("replaces temporary optimistic items with server items without duplicating", () => {
     const jo = state.projects[0].jos[0];
     const cat = jo.categories[0];
@@ -2713,5 +2735,19 @@ describe("Trial sessions storage persistence and hydration", () => {
       expect(sysCat!.items).toHaveLength(1);
       expect(sysCat!.items[0].id).toBe("unassigned-item-1");
     });
+  });
+});
+
+describe("load error state", () => {
+  it("SET_LOAD_ERROR records the failure without touching projects", () => {
+    const next = reducer(state, { type: "SET_LOAD_ERROR", error: "Failed to fetch" });
+    expect(next.loadError).toBe("Failed to fetch");
+    expect(next.projects).toEqual(state.projects);
+  });
+
+  it("SET_PROJECTS clears an earlier load error", () => {
+    const failed = reducer(state, { type: "SET_LOAD_ERROR", error: "Failed to fetch" });
+    const next = reducer(failed, { type: "SET_PROJECTS", projects: [structuredClone(MOCK_PROJECT)] });
+    expect(next.loadError).toBeNull();
   });
 });

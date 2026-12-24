@@ -16,6 +16,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -25,9 +26,13 @@ class TrialSessionController extends Controller
     {
     }
 
-    public function index(JO $jo): JsonResponse
+    public function index(Request $request, JO $jo): JsonResponse
     {
+        Gate::authorize('view', $jo);
+
         $sessions = $jo->trialSessions()
+            // Customers only get reports that have been published to them.
+            ->when($request->user()->isCustomer(), fn ($q) => $q->whereNotNull('published_snapshot'))
             ->with(['findings.entries.photos'])
             ->latest('trial_date')
             ->get();
@@ -39,6 +44,8 @@ class TrialSessionController extends Controller
 
     public function show(TrialSession $session): JsonResponse
     {
+        Gate::authorize('view', $session);
+
         return response()->json([
             'data' => new TrialSessionResource($session->load(['findings.entries.photos'])),
         ]);

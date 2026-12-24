@@ -53,7 +53,7 @@ export function JoActivityDrawer({
             alignItems: "center",
           }}
         >
-          <h2 style={{ fontSize: 18, margin: 0 }}>Activity & Problem Log</h2>
+          <h2 style={{ fontSize: 18, margin: 0 }}>Log Aktivitas & Problem</h2>
           <button
             onClick={onClose}
             style={{

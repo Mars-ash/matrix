@@ -7,7 +7,7 @@ import {
   joProblemCount,
   joStatusSummary,
 } from "./progress";
-import { formatDdMmYy } from "./format";
+import { formatDdMmYy, formatDisplayDate } from "./format";
 import type { Control, Category, JO, Item } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -237,7 +237,7 @@ describe("categoryLastUpdated", () => {
   it("returns formatted date based on item.updatedAt", () => {
     const cat = makeCat([ctrl("Done")]);
     cat.items[0].updatedAt = "2026-11-02T08:30:00Z";
-    expect(categoryLastUpdated(cat)).toBe(formatDdMmYy("2026-11-02T08:30:00Z"));
+    expect(categoryLastUpdated(cat)).toBe(formatDisplayDate("2026-11-02T08:30:00Z"));
   });
 
   it("picks the latest date among multiple items", () => {
@@ -271,7 +271,7 @@ describe("categoryLastUpdated", () => {
         },
       ],
     };
-    expect(categoryLastUpdated(cat)).toBe(formatDdMmYy("2026-11-02T12:00:00Z"));
+    expect(categoryLastUpdated(cat)).toBe(formatDisplayDate("2026-11-02T12:00:00Z"));
   });
 
   it("considers control doneAt / inProgressAt if updatedAt is absent", () => {
@@ -300,7 +300,7 @@ describe("categoryLastUpdated", () => {
         },
       ],
     };
-    expect(categoryLastUpdated(cat)).toBe(formatDdMmYy("2026-11-01T14:00:00Z"));
+    expect(categoryLastUpdated(cat)).toBe(formatDisplayDate("2026-11-01T14:00:00Z"));
   });
 
   it("immediately updates when an item status changes and updatedAt is modified", () => {
@@ -323,13 +323,13 @@ describe("categoryLastUpdated", () => {
       items: [item],
     };
 
-    expect(categoryLastUpdated(cat)).toBe(formatDdMmYy("2026-09-01T00:00:00Z"));
+    expect(categoryLastUpdated(cat)).toBe(formatDisplayDate("2026-09-01T00:00:00Z"));
 
     // Simulate status change dispatch updating updatedAt to today
     item.controls[0].status = "Done";
     item.updatedAt = new Date().toISOString();
 
-    const todayFormatted = formatDdMmYy(item.updatedAt);
+    const todayFormatted = formatDisplayDate(item.updatedAt);
     expect(categoryLastUpdated(cat)).toBe(todayFormatted);
   });
 });

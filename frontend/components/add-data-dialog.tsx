@@ -217,7 +217,7 @@ export function AddDataDialog({
       if (errMsg.toLowerCase().includes("unauthenticated")) {
         setExtractionNotice("Sesi login berakhir. Silakan login kembali sebagai Staff/Controller.");
       } else if (errMsg.toLowerCase().includes("forbidden")) {
-        setExtractionNotice("Akses ditolak. Fitur Add Data hanya dapat dilakukan oleh role Controller.");
+        setExtractionNotice("Akses ditolak. Fitur Tambah Data hanya dapat dilakukan oleh role Controller.");
       } else {
         setExtractionNotice(errMsg ? `Gagal mengekstrak: ${errMsg}` : "Gagal memproses gambar melalui OCR.");
       }
@@ -304,7 +304,7 @@ export function AddDataDialog({
     <Dialog
       open={open}
       onClose={handleClose}
-      title={`Add Data — ${categoryLabel}`}
+      title={`Tambah Data — ${categoryLabel}`}
       className={mode === "conversion" && convStep === "preview" ? "dialog-panel-wide" : undefined}
       footer={
         mode === "manual" ? (
@@ -611,7 +611,7 @@ export function AddDataDialog({
                     <th style={{ width: 220, minWidth: 190 }}>Dimension</th>
                     <th style={{ width: 120, minWidth: 105 }}>Material</th>
                     <th style={{ width: 55, minWidth: 50, textAlign: "center" }}>Qty</th>
-                    <th style={{ width: 75, minWidth: 70, textAlign: "center" }}>HRc</th>
+                    <th style={{ width: 110, minWidth: 100, textAlign: "center" }}>HRc</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -670,7 +670,7 @@ export function AddDataDialog({
                           className="input"
                           value={row.hrc}
                           onChange={(e) => updateConvRow(idx, "hrc", e.target.value)}
-                          style={{ width: "100%", minWidth: 60, padding: "4px 6px", textAlign: "center" }}
+                          style={{ width: "100%", minWidth: 90, padding: "4px 6px", textAlign: "center" }}
                         />
                       </td>
                     </tr>

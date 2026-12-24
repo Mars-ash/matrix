@@ -180,6 +180,7 @@ class TrackerItemController extends Controller
 
             $itemsCollection = Item::with(['controls.poTracking', 'controls.photos'])
                 ->whereIn('id', collect($createdItems)->pluck('id'))
+                ->orderBy('sort_order')
                 ->get();
 
             $jo = $category->jo;

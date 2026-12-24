@@ -92,7 +92,7 @@ describe("ArchivePage", () => {
       </AuthProvider>
     );
 
-    expect(screen.getByText("Archive — Project")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Arsip" })).toBeInTheDocument();
     expect(screen.queryByText("Archived")).not.toBeInTheDocument();
     expect(screen.getByText("Kembali ke Dashboard")).toBeInTheDocument();
 

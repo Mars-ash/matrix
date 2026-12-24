@@ -36,7 +36,7 @@ export default function JoDetailPage({ params }: PageProps) {
   const router = useRouter();
   const { projects } = useAppState();
   const dispatch = useAppDispatch();
-  const { isController } = useAuth();
+  const { isController, isCustomer } = useAuth();
 
   // Navigation & highlights
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
@@ -206,7 +206,7 @@ export default function JoDetailPage({ params }: PageProps) {
         progress={progress}
         problems={problems}
         isController={isController}
-        onOpenActivities={() => setIsActivityOpen(true)}
+        onOpenActivities={isCustomer ? undefined : () => setIsActivityOpen(true)}
         onFinishClick={() => setFinishConfirmOpen(true)}
         onDeleteClick={() => setDeleteConfirmOpen(true)}
       />
@@ -329,14 +329,17 @@ export default function JoDetailPage({ params }: PageProps) {
         onSuccess={() => setSelectedItemIds([])}
       />
 
-      <JoBulkStatusDialog
-        open={activeBulkModal === "status"}
-        onClose={() => setActiveBulkModal(null)}
-        projectId={projectId}
-        joId={joId}
-        selectedItemIds={selectedItemIds}
-        onSuccess={() => setSelectedItemIds([])}
-      />
+      {/* Mounted only while open, so every bulk change starts from an empty process choice. */}
+      {activeBulkModal === "status" && (
+        <JoBulkStatusDialog
+          open
+          onClose={() => setActiveBulkModal(null)}
+          projectId={projectId}
+          joId={joId}
+          selectedItemIds={selectedItemIds}
+          onSuccess={() => setSelectedItemIds([])}
+        />
+      )}
 
       <JoSubcontDialog
         open={activeBulkModal === "subcont" || singleSubcontItem !== null}
@@ -404,6 +407,7 @@ export default function JoDetailPage({ params }: PageProps) {
 
       {/* Category Create Dialog */}
       <CategoryCreateDialog
+        onCreated={setAddDataCatId}
         open={categoryCreateOpen}
         onClose={() => setCategoryCreateOpen(false)}
         projectId={projectId}
