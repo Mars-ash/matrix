@@ -112,6 +112,7 @@ function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"po" | "subcont">("po");
   const ref = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const notifications = buildNotifications(projects);
 
   useEffect(() => {
@@ -121,6 +122,13 @@ function NotificationBell() {
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
+
+  // The header stays on screen while scrolling, so a tab can be switched from
+  // mid-list: start the other list from its top.
+  const selectTab = (tab: "po" | "subcont") => {
+    setActiveTab(tab);
+    if (popoverRef.current) popoverRef.current.scrollTop = 0;
+  };
 
   const poNotifications = notifications.filter((n) => n.category === "po");
   const subcontNotifications = notifications.filter((n) => n.category === "subcont");
@@ -173,9 +181,13 @@ function NotificationBell() {
       </button>
 
       {open && (
-        <div className="notif-popover">
+        <div ref={popoverRef} className="notif-popover">
           <div
             style={{
+              position: "sticky",
+              top: 0,
+              zIndex: 1,
+              backgroundColor: "var(--color-bg-raised)",
               padding: "8px 12px",
               borderBottom: "1px solid var(--color-border)",
               fontSize: 13,
@@ -207,7 +219,7 @@ function NotificationBell() {
             >
               <button
                 type="button"
-                onClick={() => setActiveTab("po")}
+                onClick={() => selectTab("po")}
                 style={{
                   padding: "3px 8px",
                   fontSize: 11,
@@ -245,7 +257,7 @@ function NotificationBell() {
 
               <button
                 type="button"
-                onClick={() => setActiveTab("subcont")}
+                onClick={() => selectTab("subcont")}
                 style={{
                   padding: "3px 8px",
                   fontSize: 11,
@@ -288,14 +300,15 @@ function NotificationBell() {
               {activeTab === "po" ? "Tidak ada deadline PO mendekati" : "Tidak ada deadline SC mendekati"}
             </div>
           ) : (
-            activeList.map((n) => (
+            activeList.map((n, i) => (
               <Link
                 key={n.id}
                 href={n.href}
                 onClick={() => setOpen(false)}
                 style={{
                   padding: "10px 14px",
-                  borderBottom: "1px solid var(--color-border-subtle, var(--color-border))",
+                  borderBottom:
+                    i < activeList.length - 1 ? "1px solid var(--color-border-subtle, var(--color-border))" : "none",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
@@ -374,30 +387,6 @@ function NotificationBell() {
             ))
           )}
 
-          {/* Popover Footer link */}
-          <div
-            style={{
-              padding: "8px 12px",
-              borderTop: "1px solid var(--color-border)",
-              backgroundColor: "var(--color-bg)",
-              display: "flex",
-              justifyContent: "flex-end",
-              alignItems: "center",
-            }}
-          >
-            <Link
-              href={activeTab === "po" ? "/po-tracker" : "/subcont"}
-              onClick={() => setOpen(false)}
-              style={{
-                fontSize: 11,
-                color: "var(--color-accent)",
-                textDecoration: "none",
-                fontWeight: 600,
-              }}
-            >
-              {activeTab === "po" ? "Buka PO Tracker →" : "Buka SC Tracker →"}
-            </Link>
-          </div>
         </div>
       )}
     </div>
