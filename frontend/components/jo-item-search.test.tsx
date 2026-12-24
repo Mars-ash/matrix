@@ -55,7 +55,7 @@ describe("JoItemSearch component", () => {
     const onSelect = vi.fn();
     render(<JoItemSearch categories={categories} onSelect={onSelect} />);
 
-    const input = screen.getByPlaceholderText("Search items in this JO...");
+    const input = screen.getByPlaceholderText("Cari item di JO ini...");
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "TOP DIE" } });
 

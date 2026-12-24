@@ -13,9 +13,6 @@ import { poTrackingLabel, isItemPoSent } from "@/lib/po-tracking";
 import { isItemSubcontSent } from "@/lib/subcont-tracking";
 
 const BULK_PROCESS_OPTIONS = [
-  { value: "Material", label: "Material" },
-  { value: "PO", label: "PO" },
-  { value: "Arrival", label: "Arrival" },
   { value: "Machining", label: "Machining" },
   { value: "Hardening", label: "Hardening" },
   { value: "Grinding", label: "Grinding" },
@@ -282,7 +279,8 @@ export function JoBulkStatusDialog({
   onSuccess,
 }: JoBulkStatusDialogProps) {
   const dispatch = useAppDispatch();
-  const [bulkStatusProcesses, setBulkStatusProcesses] = useState<string[]>(["Machining"]);
+  // Nothing pre-checked: a process changes only when the user picks it (e.g. setting "-" must not hit Machining by accident).
+  const [bulkStatusProcesses, setBulkStatusProcesses] = useState<string[]>([]);
   const [bulkStatusValue, setBulkStatusValue] = useState<ControlStatus>("In Progress");
   const [bulkStatusNotes, setBulkStatusNotes] = useState("");
   const [bulkArrivalDate, setBulkArrivalDate] = useState("");
@@ -314,6 +312,7 @@ export function JoBulkStatusDialog({
               });
               if (
                 bulkArrivalDate &&
+                bulkStatusValue !== "-" &&
                 bulkStatusProcesses.some((p) => p === "Material" || p === "Arrival" || p === "PO")
               ) {
                 dispatch({
@@ -420,6 +419,7 @@ export function JoBulkStatusDialog({
             value={bulkStatusValue}
             onChange={(e) => setBulkStatusValue(e.target.value as ControlStatus)}
           >
+            <option value="-">-</option>
             <option value="Not Started">Not Started</option>
             <option value="In Progress">In Progress</option>
             <option value="Done">Done</option>
@@ -427,7 +427,8 @@ export function JoBulkStatusDialog({
           </select>
         </div>
 
-        {bulkStatusProcesses.some((p) => p === "Material" || p === "Arrival" || p === "PO") && (
+        {bulkStatusValue !== "-" &&
+          bulkStatusProcesses.some((p) => p === "Material" || p === "Arrival" || p === "PO") && (
           <div>
             <label className="label">Target Arrival</label>
             <input

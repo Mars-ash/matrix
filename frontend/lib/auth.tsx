@@ -3,14 +3,17 @@
 import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { AuthUser, UserRole } from "./types";
 import { API_BASE_URL } from "./config";
-import { AUTH_TOKEN_KEY, AUTH_USER_KEY, clearAuthStorage } from "./auth-storage";
+import { AUTH_TOKEN_KEY, AUTH_USER_KEY, beginSessionSwitch, clearAuthStorage } from "./auth-storage";
 
 interface AuthContextType {
   user: AuthUser | null;
   token: string | null;
   role: UserRole;
   isController: boolean;
+  /** Read-only user: internal viewers and customers. Drives every "can this be edited" check. */
   isViewer: boolean;
+  /** Customer account: also hides internal pages and data (trackers, notifications, activity log). */
+  isCustomer: boolean;
   isLoading: boolean;
   login: (username: string, pass: string) => Promise<boolean>;
   logout: () => void;
@@ -62,6 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const data = await res.json();
+      // Start the new account from its own data, never from what this page holds for someone else.
+      beginSessionSwitch();
       setToken(data.token);
       setUser(data.user);
 
@@ -98,7 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const role: UserRole = user?.role || "viewer";
   const isController = Boolean(user && user.role === "controller");
-  const isViewer = Boolean(user && user.role === "viewer");
+  const isCustomer = Boolean(user && user.role === "customer");
+  const isViewer = Boolean(user && (user.role === "viewer" || isCustomer));
 
   return (
     <AuthContext.Provider
@@ -108,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role,
         isController,
         isViewer,
+        isCustomer,
         isLoading,
         login,
         logout,
@@ -124,6 +131,7 @@ const FALLBACK_AUTH_CONTEXT: AuthContextType = {
   role: "viewer",
   isController: false,
   isViewer: false,
+  isCustomer: false,
   isLoading: false,
   login: async () => true,
   logout: () => {},

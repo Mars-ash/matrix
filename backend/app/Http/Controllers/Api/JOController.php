@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class JOController extends Controller
 {
@@ -68,6 +69,8 @@ class JOController extends Controller
 
     public function show(JO $jo): JOResource
     {
+        Gate::authorize('view', $jo);
+
         return new JOResource($jo->load([
             'categories.items.controls.poTracking',
             'categories.items.controls.photos',

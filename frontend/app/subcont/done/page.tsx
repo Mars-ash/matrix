@@ -7,6 +7,8 @@ import { Dialog } from "@/components/dialog";
 import { EmptyState } from "@/components/empty-state";
 import { TrackerTableSkeleton } from "@/components/skeleton-loader";
 import { useAppDispatch, useAppState } from "@/lib/store";
+import { formatDisplayDate } from "@/lib/format";
+import { LOAD_FAILED_TITLE, LOAD_FAILED_DESCRIPTION } from "@/lib/projects-reload";
 import { useAuth } from "@/lib/auth";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
 import {
@@ -16,15 +18,9 @@ import {
 
 type SubcontDoneSortMode = "newest" | "oldest" | "jo";
 
-function formatDate(isoString?: string) {
-  if (!isoString) return "-";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
 
 function SubcontDoneContent() {
-  const { projects, isHydrated } = useAppState();
+  const { projects, isHydrated, loadError } = useAppState();
   const dispatch = useAppDispatch();
   const { isController } = useAuth();
 
@@ -159,19 +155,21 @@ function SubcontDoneContent() {
 
           <input
             className="input"
-            placeholder="Search..."
+            placeholder="Cari..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ width: 170, fontSize: 12, padding: "4px 8px" }}
-            aria-label="Search done rows"
+            aria-label="Cari riwayat"
           />
         </div>
       </div>
 
-      {sortedRows.length === 0 ? (
+      {sortedRows.length === 0 && loadError && projects.length === 0 ? (
+        <EmptyState title={LOAD_FAILED_TITLE} description={LOAD_FAILED_DESCRIPTION} />
+      ) : sortedRows.length === 0 ? (
         <EmptyState
           title="Belum ada item Done"
-          description={searchQuery ? "Try adjusting your search." : "Item subcont yang telah diselesaikan akan muncul di sini."}
+          description={searchQuery ? "Coba kata kunci lain." : "Item subcont yang telah diselesaikan akan muncul di sini."}
         />
       ) : (
         <div className="table-scroll">
@@ -225,12 +223,12 @@ function SubcontDoneContent() {
                   </td>
                   <td className="col-date" style={{ textAlign: "center", minWidth: 165 }}>
                     <span style={{ fontSize: 12, fontWeight: 500, color: row.item.arrivalTargetDate ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                      {formatDate(row.item.arrivalTargetDate)}
+                      {formatDisplayDate(row.item.arrivalTargetDate) || "-"}
                     </span>
                   </td>
                   <td className="col-date" style={{ textAlign: "center", minWidth: 150 }}>
                     <span style={{ fontSize: 12, fontWeight: 500, color: row.item.subcontDoneAt ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                      {formatDate(row.item.subcontDoneAt)}
+                      {formatDisplayDate(row.item.subcontDoneAt) || "-"}
                     </span>
                   </td>
                   <td style={{ textAlign: "center" }}>

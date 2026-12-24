@@ -7,6 +7,8 @@ import { Dialog } from "@/components/dialog";
 import { EmptyState } from "@/components/empty-state";
 import { TrackerTableSkeleton } from "@/components/skeleton-loader";
 import { useAppDispatch, useAppState } from "@/lib/store";
+import { formatDisplayDate } from "@/lib/format";
+import { LOAD_FAILED_TITLE, LOAD_FAILED_DESCRIPTION } from "@/lib/projects-reload";
 import { useAuth } from "@/lib/auth";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
 import {
@@ -17,15 +19,9 @@ import {
   type PoTrackingSortMode,
 } from "@/lib/po-tracking";
 
-function formatDate(value?: string) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
 
 function PoTrackerDoneContent() {
-  const { projects, isHydrated } = useAppState();
+  const { projects, isHydrated, loadError } = useAppState();
   const dispatch = useAppDispatch();
   const { isController } = useAuth();
 
@@ -65,14 +61,14 @@ function PoTrackerDoneContent() {
 
   if (isHydrated === false) {
     return (
-      <AppShell breadcrumbs={[{ label: "Pre Order Tracker", href: "/po-tracker" }, { label: "Riwayat" }]}>
+      <AppShell breadcrumbs={[{ label: "PO Tracker", href: "/po-tracker" }, { label: "Riwayat" }]}>
         <TrackerTableSkeleton title="Riwayat — PO" />
       </AppShell>
     );
   }
 
   return (
-    <AppShell breadcrumbs={[{ label: "Pre Order Tracker", href: "/po-tracker" }, { label: "Riwayat" }]}>
+    <AppShell breadcrumbs={[{ label: "PO Tracker", href: "/po-tracker" }, { label: "Riwayat" }]}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
         <div>
           <div style={{ marginBottom: 4 }}>
@@ -88,7 +84,7 @@ function PoTrackerDoneContent() {
                 fontWeight: 500,
               }}
             >
-              ← Kembali ke Pre Order Tracker
+              ← Kembali ke PO Tracker
             </Link>
           </div>
           <h1>Riwayat — PO</h1>
@@ -129,19 +125,21 @@ function PoTrackerDoneContent() {
 
           <input
             className="input"
-            placeholder="Search..."
+            placeholder="Cari..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ width: 170, fontSize: 12, padding: "4px 8px" }}
-            aria-label="Search done rows"
+            aria-label="Cari riwayat"
           />
         </div>
       </div>
 
-      {visibleRows.length === 0 ? (
+      {visibleRows.length === 0 && loadError && projects.length === 0 ? (
+        <EmptyState title={LOAD_FAILED_TITLE} description={LOAD_FAILED_DESCRIPTION} />
+      ) : visibleRows.length === 0 ? (
         <EmptyState
           title="Belum ada item Done"
-          description={searchQuery ? "Try adjusting your search." : "Item PO yang telah diselesaikan akan muncul di sini."}
+          description={searchQuery ? "Coba kata kunci lain." : "Item PO yang telah diselesaikan akan muncul di sini."}
         />
       ) : (
         <div className="table-scroll">
@@ -200,17 +198,17 @@ function PoTrackerDoneContent() {
                   </td>
                   <td className="col-date" style={{ textAlign: "center", minWidth: 150 }}>
                     <span style={{ fontSize: 12, color: row.poDate ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                      {formatDate(row.poDate)}
+                      {formatDisplayDate(row.poDate) || "-"}
                     </span>
                   </td>
                   <td className="col-date" style={{ textAlign: "center", minWidth: 165 }}>
                     <span style={{ fontSize: 12, fontWeight: 500, color: row.targetArrival ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                      {formatDate(row.targetArrival)}
+                      {formatDisplayDate(row.targetArrival) || "-"}
                     </span>
                   </td>
                   <td className="col-date" style={{ textAlign: "center", minWidth: 150 }}>
                     <span style={{ fontSize: 12, fontWeight: 500, color: row.actualArrivalDate ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                      {formatDate(row.actualArrivalDate)}
+                      {formatDisplayDate(row.actualArrivalDate) || "-"}
                     </span>
                   </td>
                   <td style={{ textAlign: "center" }}>
@@ -303,7 +301,7 @@ export default function PoTrackerDonePage() {
   return (
     <Suspense
       fallback={
-        <AppShell breadcrumbs={[{ label: "Pre Order Tracker", href: "/po-tracker" }, { label: "Riwayat" }]}>
+        <AppShell breadcrumbs={[{ label: "PO Tracker", href: "/po-tracker" }, { label: "Riwayat" }]}>
           <TrackerTableSkeleton title="Riwayat — PO" />
         </AppShell>
       }

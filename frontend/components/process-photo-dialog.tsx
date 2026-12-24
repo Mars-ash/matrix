@@ -136,7 +136,7 @@ export function ProcessPhotoDialog({
         onClose={onClose}
         title={`Photos — ${itemDescription} → ${control.process}`}
         footer={
-          <button className="btn btn-secondary" onClick={onClose}>Close</button>
+          <button className="btn btn-secondary" onClick={onClose}>Tutup</button>
         }
       >
         {isController && (

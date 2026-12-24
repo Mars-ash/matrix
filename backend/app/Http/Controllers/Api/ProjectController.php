@@ -8,13 +8,15 @@ use App\Http\Requests\UpdateProjectRequest;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 class ProjectController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $projects = Project::with([
+        $projects = Project::visibleTo($request->user())->with([
             'jos.categories.items.controls.poTracking',
             'jos.categories.items.controls.photos',
             'jos.trialSessions.findings.entries.photos',
@@ -46,6 +48,8 @@ class ProjectController extends Controller
 
     public function show(Project $project): ProjectResource
     {
+        Gate::authorize('view', $project);
+
         return new ProjectResource($project->load([
             'jos.categories.items.controls.poTracking',
             'jos.categories.items.controls.photos',

@@ -17,7 +17,7 @@ test.describe("Authentication and Role-Based UI", () => {
     // Verify role switch button is completely removed from header
     await expect(page.locator("button[title*='toggle between Controller and Viewer']")).toHaveCount(0);
 
-    // Verify '+ New' action button is visible for Controller
+    // Verify '+ Tambah Baru' action button is visible for Controller
     const hasNewBtn = await dashboardPage.isNewItemButtonVisible();
     expect(hasNewBtn).toBe(true);
   });
@@ -44,8 +44,8 @@ test.describe("Authentication and Role-Based UI", () => {
     await page.waitForLoadState("networkidle");
 
     // No CRUD buttons should be visible
-    await expect(page.getByRole("button", { name: /\+ Add Data/i })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Finish JO/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /\+ Tambah Data/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Selesaikan JO/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /\+ Add New Category/i })).toHaveCount(0);
 
     // No checkbox column in control table

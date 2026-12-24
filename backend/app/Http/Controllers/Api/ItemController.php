@@ -22,15 +22,13 @@ class ItemController extends Controller
     {
         $processes = $kind === 'Part' ? self::PART_PROCESSES : self::COMPONENT_PROCESSES;
 
+        // Every process starts as Not Started; the admin sets the ones a part
+        // does not go through to "-". Must match defaultControls() in the frontend.
         foreach ($processes as $proc) {
-            $status = ($proc === 'Material' || $proc === 'PO' || $proc === 'Arrival')
-                ? 'Not Started'
-                : '-';
-
             Control::create([
                 'item_id' => $item->id,
                 'process' => $proc,
-                'status' => $status,
+                'status' => 'Not Started',
                 'notes' => '',
             ]);
         }
@@ -139,6 +137,7 @@ class ItemController extends Controller
             'data' => ItemResource::collection(
                 Item::with('controls.poTracking')
                     ->whereIn('id', array_map(fn ($i) => $i->id, $createdItems))
+                    ->orderBy('sort_order')
                     ->get()
             ),
             'message' => count($createdItems) . ' items added successfully.',

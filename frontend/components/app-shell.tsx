@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppState } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
+import { useProjectsReload } from "@/lib/projects-reload";
 import type { Project } from "@/lib/types";
 import { UNASSIGNED_JO_LABEL } from "@/lib/tracker-items";
+import { collectPoTrackingRows, getPoTrackingDeadline } from "@/lib/po-tracking";
 import { getCalendarDayDiff } from "@/lib/format";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
@@ -76,53 +78,28 @@ function buildNotifications(projects: Project[]): NotifItem[] {
               });
             }
           }
-
-          // 2. Material Arrival notifications
-          for (const ctrl of item.controls) {
-            if ((ctrl.process === "Arrival" || ctrl.process === "Material" || ctrl.process === "PO") && ctrl.targetDate && ctrl.status !== "Done") {
-              const diffDays = getCalendarDayDiff(ctrl.targetDate, today);
-              const href = `/po-tracker?item=${item.id}#po-item-${item.id}`;
-              const supplierInfo = ctrl.poTracking?.supplier ? ` · ${ctrl.poTracking.supplier}` : "";
-
-              if (diffDays !== null && diffDays < 0) {
-                results.push({
-                  id: `${item.id}-${ctrl.process}`,
-                  label: item.description,
-                  joNumber: project.isSystem ? UNASSIGNED_JO_LABEL : jo.joNumber,
-                  type: "overdue",
-                  daysText: `Overdue ${Math.abs(diffDays)}d`,
-                  category: "po",
-                  href,
-                  subText: `${joLabel} · PO / Material${supplierInfo}`,
-                });
-              } else if (diffDays === 0) {
-                results.push({
-                  id: `${item.id}-${ctrl.process}`,
-                  label: item.description,
-                  joNumber: project.isSystem ? UNASSIGNED_JO_LABEL : jo.joNumber,
-                  type: "hday",
-                  daysText: "Hari H",
-                  category: "po",
-                  href,
-                  subText: `${joLabel} · PO / Material${supplierInfo}`,
-                });
-              } else if (diffDays !== null && diffDays <= 3) {
-                results.push({
-                  id: `${item.id}-${ctrl.process}`,
-                  label: item.description,
-                  joNumber: project.isSystem ? UNASSIGNED_JO_LABEL : jo.joNumber,
-                  type: "h3",
-                  daysText: `H-${diffDays}`,
-                  category: "po",
-                  href,
-                  subText: `${joLabel} · PO / Material${supplierInfo}`,
-                });
-              }
-            }
-          }
         }
       }
     }
+  }
+
+  // 2. PO / material arrival: the same rows and deadline rule as the PO Tracker,
+  // so the bell count matches the tracker's "Mendekati Arrival" + "Overdue" cards.
+  for (const row of collectPoTrackingRows(projects)) {
+    if (row.status === "Done") continue;
+    const deadline = getPoTrackingDeadline(row.targetArrival, row.arrivalStatus, today);
+    if (!deadline) continue;
+    const joLabel = row.project.isSystem || row.jo.joNumber === "TANPA-JO" ? UNASSIGNED_JO_LABEL : `JO ${row.jo.joNumber}`;
+    results.push({
+      id: `${row.item.id}-${row.process}`,
+      label: row.item.description,
+      joNumber: row.project.isSystem ? UNASSIGNED_JO_LABEL : row.jo.joNumber,
+      type: deadline.state === "overdue" ? "overdue" : deadline.state === "today" ? "hday" : "h3",
+      daysText: deadline.text,
+      category: "po",
+      href: `/po-tracker?item=${row.item.id}#po-item-${row.item.id}`,
+      subText: `${joLabel} · ${row.trackerLabel}${row.supplier ? ` · ${row.supplier}` : ""}`,
+    });
   }
 
   const order = { overdue: 0, hday: 1, h3: 2 };
@@ -155,6 +132,12 @@ function NotificationBell() {
     h3: "var(--color-status-in-progress)",
   };
 
+  const overdueCount = notifications.filter((n) => n.type === "overdue").length;
+  const bellLabel =
+    notifications.length === 0
+      ? "Notifikasi"
+      : `Notifikasi: ${notifications.length} deadline${overdueCount > 0 ? `, ${overdueCount} overdue` : ""}`;
+
   return (
     <div ref={ref} style={{ position: "relative" }}>
       <button
@@ -170,7 +153,10 @@ function NotificationBell() {
           display: "flex",
           alignItems: "center",
         }}
-        title="Notifications"
+        title={bellLabel}
+        aria-label={bellLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
       >
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 2a5 5 0 0 0-5 5c0 4-2 5-2 5h14s-2-1-2-5a5 5 0 0 0-5-5" />
@@ -178,16 +164,11 @@ function NotificationBell() {
         </svg>
         {notifications.length > 0 && (
           <span
-            style={{
-              position: "absolute",
-              top: 2,
-              right: 2,
-              width: 8,
-              height: 8,
-              borderRadius: "50%",
-              backgroundColor: "var(--color-status-problem)",
-            }}
-          />
+            className={`notif-count ${overdueCount > 0 ? "has-overdue" : ""}`}
+            aria-hidden="true"
+          >
+            {notifications.length > 99 ? "99+" : notifications.length}
+          </span>
         )}
       </button>
 
@@ -206,7 +187,7 @@ function NotificationBell() {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span>Notifications</span>
+              <span>Notifikasi</span>
               {notifications.length > 0 && (
                 <span style={{ fontWeight: 500, color: "var(--color-text-muted)", fontSize: 11 }}>
                   ({notifications.length})
@@ -423,9 +404,40 @@ function NotificationBell() {
   );
 }
 
+function LoadErrorBanner() {
+  const { projects, loadError } = useAppState();
+  const { reload, isReloading } = useProjectsReload();
+  if (!loadError) return null;
+
+  const hasCachedData = projects.length > 0;
+
+  return (
+    <div className="load-error-banner" role="alert">
+      <div className="load-error-banner-text">
+        <strong>Gagal memuat data dari server.</strong>{" "}
+        {hasCachedData
+          ? "Yang tampil sekarang data terakhir yang tersimpan di perangkat ini, jadi bisa saja belum yang terbaru."
+          : "Cek koneksi jaringan atau pastikan server MATRIX sedang menyala."}
+      </div>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={reload} disabled={isReloading}>
+        {isReloading ? "Memuat..." : "Coba lagi"}
+      </button>
+    </div>
+  );
+}
+
+const NAV_LINK_STYLE = {
+  color: "var(--color-text)",
+  textDecoration: "none",
+  fontSize: 13,
+  fontWeight: 600,
+  whiteSpace: "nowrap",
+} as const;
+
 export function AppShell({ children, breadcrumbs }: AppShellProps) {
-  const { user, role, logout, isLoading } = useAuth();
+  const { user, logout, isLoading, isController, isCustomer } = useAuth();
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -434,41 +446,86 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
     }
   }, [isLoading, isSigningOut, user, router]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    const handleResize = () => {
+      if (window.innerWidth > 768) setMobileMenuOpen(false);
+    };
+    document.addEventListener("keydown", handleKey);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [mobileMenuOpen]);
+
+  const accountLabel =
+    user?.name ||
+    (user?.role === "controller"
+      ? "Staff Engineering"
+      : user?.role === "viewer"
+      ? "Viewer"
+      : "");
+
+  const handleLogout = () => {
+    setMobileMenuOpen(false);
+    setIsSigningOut(true);
+    logout();
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }} suppressHydrationWarning>
       {/* Top Header */}
       <header className="top-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        <div className="top-header-left">
           <Link href="/" className="header-brand">
             <span className="header-brand-title">MATRIX</span>
           </Link>
 
-          <nav style={{ display: "flex", gap: 12 }}>
-            <Link href="/po-tracker" style={{ color: "var(--color-text)", textDecoration: "none", fontSize: 13, fontWeight: 600 }}>
-              PO Tracker
-            </Link>
-            <Link href="/subcont" style={{ color: "var(--color-text)", textDecoration: "none", fontSize: 13, fontWeight: 600 }}>
-              SC Tracker
-            </Link>
-          </nav>
+          {!isCustomer && (
+            <nav className="top-nav" style={{ display: "flex", gap: 12 }}>
+              <Link href="/po-tracker" style={NAV_LINK_STYLE}>
+                PO Tracker
+              </Link>
+              <Link href="/subcont" style={NAV_LINK_STYLE}>
+                SC Tracker
+              </Link>
+              {isController && (
+                <Link href="/accounts" style={NAV_LINK_STYLE} aria-label="Akun Customer">
+                  <span className="nav-label-full">Akun Customer</span>
+                  <span className="nav-label-short" aria-hidden="true">
+                    Akun
+                  </span>
+                </Link>
+              )}
+            </nav>
+          )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <NotificationBell />
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="top-header-right">
+          {/* Deadlines come from PO/SC tracking, which is internal. */}
+          {!isCustomer && <NotificationBell />}
+
+          <div className="header-account-desktop">
             <div className="header-user-badge" style={{ textAlign: "right" }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text)" }}>
-                {user?.name || (user?.role === "controller" ? "Staff Engineering" : user?.role === "viewer" ? "Viewer" : "")}
+                {accountLabel}
               </div>
+              {isCustomer && user?.customerName && (
+                <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
+                  {user.customerName}
+                </div>
+              )}
             </div>
             <button
               type="button"
+              className="header-logout-desktop"
               disabled={isSigningOut}
-              onClick={() => {
-                setIsSigningOut(true);
-                logout();
-              }}
-              title="Sign Out"
+              onClick={handleLogout}
+              title="Keluar"
               style={{
                 background: "none",
                 border: "none",
@@ -484,14 +541,109 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
               }}
               onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text-muted)")}
             >
-              {isSigningOut ? "Signing out..." : "Sign Out"}
+              {isSigningOut ? "Keluar..." : "Keluar"}
             </button>
           </div>
+
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+          >
+            {mobileMenuOpen ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            )}
+          </button>
         </div>
       </header>
 
+      {/* Mobile slide-down drawer */}
+      {mobileMenuOpen && (
+        <>
+          <div
+            className="mobile-drawer-backdrop"
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div id="mobile-nav-drawer" className="mobile-drawer" role="dialog" aria-label="Menu navigasi">
+            {!isCustomer && (
+              <nav className="mobile-drawer-nav">
+                <Link
+                  href="/po-tracker"
+                  className="mobile-drawer-link"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  PO Tracker
+                </Link>
+                <Link
+                  href="/subcont"
+                  className="mobile-drawer-link"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  SC Tracker
+                </Link>
+                {isController && (
+                  <Link
+                    href="/accounts"
+                    className="mobile-drawer-link"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Akun Customer
+                  </Link>
+                )}
+              </nav>
+            )}
+            <div className="mobile-drawer-footer">
+              <div className="mobile-drawer-user">
+                <div className="mobile-drawer-user-name">{accountLabel}</div>
+                {isCustomer && user?.customerName && (
+                  <div className="mobile-drawer-user-sub">{user.customerName}</div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="mobile-drawer-logout-btn"
+                disabled={isSigningOut}
+                onClick={handleLogout}
+                title="Keluar"
+                aria-label="Keluar"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
       {/* Main */}
       <main className="main-content">
+        <LoadErrorBanner />
         {breadcrumbs && breadcrumbs.length > 1 && (
           <nav className="breadcrumbs" aria-label="Breadcrumb">
             {breadcrumbs.map((crumb, i) => (

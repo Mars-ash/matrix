@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\TrialSession;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 class TrialPolicy
 {
@@ -12,9 +13,13 @@ class TrialPolicy
         return true;
     }
 
-    public function view(User $user, TrialSession $session): bool
+    /** Customers see a trial report of their own project, and only once it is published. */
+    public function view(User $user, TrialSession $session): Response
     {
-        return true;
+        $allowed = $user->canSeeProject($session->jo->project)
+            && (!$user->isCustomer() || $session->published_snapshot !== null);
+
+        return $allowed ? Response::allow() : Response::denyAsNotFound();
     }
 
     public function create(User $user): bool

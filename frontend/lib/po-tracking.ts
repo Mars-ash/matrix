@@ -199,3 +199,24 @@ export function isPoRowArchived(
   const t = recentlyDone[poRowKey(row)];
   return !(t !== undefined && now - t <= PO_DONE_GRACE_MS);
 }
+
+/** Labels of the fields a still-open PO row needs before it can be tracked properly. */
+export function getMissingPoFields(row: Pick<PoTrackingRow, "status" | "supplier" | "poNo" | "targetArrival">): string[] {
+  if (row.status === "Done") return [];
+  const missing: string[] = [];
+  if (!row.supplier.trim()) missing.push("Supplier");
+  if (!row.poNo.trim()) missing.push("No. PO");
+  if (!row.targetArrival) missing.push("Target Arrival");
+  return missing;
+}
+
+/** Which deadline KPI a row counts toward; the same rule the PO Tracker cards and filter use. */
+export function getPoDeadlineBucket(
+  row: Pick<PoTrackingRow, "status" | "targetArrival" | "arrivalStatus">,
+  today: Date = new Date()
+): "urgent" | "overdue" | null {
+  if (row.status === "Done") return null;
+  const deadline = getPoTrackingDeadline(row.targetArrival, row.arrivalStatus, today);
+  if (!deadline) return null;
+  return deadline.state === "overdue" ? "overdue" : "urgent";
+}

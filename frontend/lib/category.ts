@@ -43,16 +43,17 @@ export function isComponentCategory(key: string): key is ComponentCategoryKey {
   return (COMPONENT_CATEGORIES as readonly string[]).includes(key);
 }
 
-/** Create default controls for a new item (PO and Arrival default to `Not Started`, others to `-`). */
+/**
+ * Create default controls for a new item. Every process starts as `Not Started`;
+ * the admin sets the ones a part does not go through to `-`. Starting from `-`
+ * would count an unplanned process as "not needed" and overstate progress.
+ */
 export function defaultControls(kind: CategoryKind): Control[] {
   const processes = processesForKind(kind);
   return processes.map((process) => ({
     id: uid(),
     process,
-    status:
-      process === "Material" || process === "PO" || process === "Arrival"
-        ? ("Not Started" as const)
-        : ("-" as const),
+    status: "Not Started" as const,
     notes: "",
   }));
 }

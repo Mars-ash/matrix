@@ -70,6 +70,7 @@ class TrackerItemTest extends TestCase
         $itemId = $response->json('data.item.id');
         $item = Item::findOrFail($itemId);
         $this->assertCount(7, $item->controls);
+        $this->assertSame(['Not Started'], $item->controls->pluck('status')->unique()->values()->all());
 
         $material = $item->controls()->where('process', 'Material')->first();
         $arrival = $item->controls()->where('process', 'Arrival')->first();
