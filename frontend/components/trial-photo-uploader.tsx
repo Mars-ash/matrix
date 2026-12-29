@@ -11,16 +11,16 @@ interface TrialPhotoUploaderProps {
   onRemovePhoto: (photoId: string, previewUrl: string) => void;
 }
 
+const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
 /**
  * Compress image file to base64 data URL for persistence across tabs and sessions.
  */
 function compressImageFile(file: File, maxWidth = 1024, maxHeight = 1024, quality = 0.80): Promise<string> {
   return new Promise((resolve) => {
-    if (file.type === "image/svg+xml") {
-      const reader = new FileReader();
-      reader.onload = (e) => resolve((e.target?.result as string) || "");
-      reader.onerror = () => resolve("");
-      reader.readAsDataURL(file);
+    // Same types as the server (PhotoUploadService). An empty type is left to the decode check.
+    if (file.type && !ACCEPTED_TYPES.includes(file.type)) {
+      resolve("");
       return;
     }
     const reader = new FileReader();
@@ -48,7 +48,7 @@ function compressImageFile(file: File, maxWidth = 1024, maxHeight = 1024, qualit
           resolve((e.target?.result as string) || "");
         }
       };
-      img.onerror = () => resolve((e.target?.result as string) || "");
+      img.onerror = () => resolve("");
       img.src = (e.target?.result as string) || "";
     };
     reader.onerror = () => resolve("");
@@ -65,10 +65,13 @@ export function TrialPhotoUploader({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const [deletePhotoTarget, setDeletePhotoTarget] = useState<TrialEntryPhoto | null>(null);
+  const [rejected, setRejected] = useState<string[]>([]);
 
   const handleFileAdd = useCallback(
     async (files: FileList | null) => {
       if (!files) return;
+      const failed: string[] = [];
+      setRejected(failed);
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         const previewUrl = await compressImageFile(file);
@@ -81,8 +84,11 @@ export function TrialPhotoUploader({
             },
             file
           );
+        } else {
+          failed.push(file.name);
         }
       }
+      setRejected([...failed]);
       if (cameraInputRef.current) cameraInputRef.current.value = "";
       if (galleryInputRef.current) galleryInputRef.current.value = "";
     },
@@ -153,6 +159,11 @@ export function TrialPhotoUploader({
             <span>Pilih Galeri</span>
           </button>
         </div>
+      )}
+      {rejected.length > 0 && (
+        <p role="alert" style={{ color: "var(--color-status-problem)", fontSize: 12, margin: "6px 0 0" }}>
+          Tidak bisa ditambahkan: {rejected.join(", ")}. Gunakan foto JPG, PNG, atau WebP.
+        </p>
       )}
       {photos.length > 0 && (
         <div className="trial-photo-grid">

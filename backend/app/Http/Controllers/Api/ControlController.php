@@ -90,48 +90,42 @@ class ControlController extends Controller
         DB::transaction(function () use ($validated, $control) {
             $item = $control->item;
 
-            if (!empty($validated['status'])) {
-                $status = $validated['status'];
-                if ($status === 'Done') {
-                    $control->update([
-                        'status' => 'Done',
-                        'done_at' => $control->done_at ?? Carbon::now(),
-                    ]);
-                    $item->controls()->where('process', 'Arrival')->update([
-                        'status' => 'Done',
-                    ]);
-                } elseif ($status === 'Problem') {
-                    $hasArrival = $item->controls()->where('process', 'Arrival')->exists();
-                    if ($hasArrival) {
-                        $item->controls()->where('process', 'Arrival')->update([
-                            'status' => 'Problem',
-                            'notes' => $validated['problemNotes'] ?? $control->notes,
-                        ]);
-                    } else {
-                        $control->update([
-                            'status' => 'Problem',
-                            'notes' => $validated['problemNotes'] ?? $control->notes,
-                        ]);
-                    }
-                } elseif ($status === 'In Progress') {
-                    if ($control->status !== 'Done') {
-                        $control->update([
-                            'status' => 'In Progress',
-                            'in_progress_at' => $control->in_progress_at ?? Carbon::now(),
-                        ]);
-                    }
-                    $item->controls()->where('process', 'Arrival')
-                        ->whereIn('status', ['Done', 'Problem'])
-                        ->update(['status' => 'In Progress']);
+            // A detail edit sends no status; a status change may carry an empty date.
+            $status = $validated['status'] ?? null;
+            $arrival = $item->controls()->where('process', 'Arrival')->first();
+            $previousDate = $control->poTracking?->target_arrival ?? $arrival?->target_date;
+
+            if ($status === 'Done') {
+                $control->update(['status' => 'Done', 'notes' => '']);
+                $arrival?->update(['status' => 'Done', 'notes' => '']);
+            } elseif ($status === 'Problem') {
+                ($arrival ?? $control)->update([
+                    'status' => 'Problem',
+                    'notes' => $validated['problemNotes'] ?? $control->notes,
+                ]);
+            } elseif ($status === 'In Progress') {
+                // Also reopens a finished row (restore from history).
+                $control->update([
+                    'status' => 'In Progress',
+                    'notes' => '',
+                    'in_progress_at' => $control->in_progress_at ?? Carbon::now(),
+                ]);
+                if ($arrival && in_array($arrival->status, ['Done', 'Problem'], true)) {
+                    $arrival->update(['status' => 'In Progress', 'notes' => '']);
                 }
             }
 
-            // Sync targetArrival to Arrival control and item if provided
-            if (!empty($validated['targetArrival'])) {
-                $item->controls()->where('process', 'Arrival')->update([
-                    'target_date' => $validated['targetArrival'],
-                ]);
-                $item->update(['arrival_target_date' => $validated['targetArrival']]);
+            // Sync targetArrival to the Arrival control and item. Only an edit (no status) may clear it.
+            if (array_key_exists('targetArrival', $validated)
+                && ($validated['targetArrival'] !== null || $status === null)) {
+                $date = $validated['targetArrival'];
+                $arrival?->update(['target_date' => $date]);
+                $item->update(['arrival_target_date' => $date]);
+
+                // The PO step's own date moves along only if it was a copy of the arrival date.
+                if ($previousDate && $control->target_date?->isSameDay($previousDate)) {
+                    $control->update(['target_date' => $date]);
+                }
             }
 
             $existing = $control->poTracking;
@@ -144,7 +138,7 @@ class ControlController extends Controller
                     'target_arrival' => array_key_exists('targetArrival', $validated) ? $validated['targetArrival'] : $existing?->target_arrival,
                     'notes' => array_key_exists('notes', $validated)
                         ? $validated['notes']
-                        : ($validated['status'] === 'Problem' ? ($validated['problemNotes'] ?? $existing?->notes) : $existing?->notes),
+                        : ($status === 'Problem' ? ($validated['problemNotes'] ?? $existing?->notes) : $existing?->notes),
                 ]
             );
 
@@ -153,9 +147,10 @@ class ControlController extends Controller
             }
 
             $joId = $item->category->jo_id;
+            $statusText = $status ? " Status: {$status}." : '';
             Activity::create([
                 'jo_id' => $joId,
-                'message' => "PO Tracking updated for \"{$item->description}\" [{$control->process}]. Status: {$validated['status']}.",
+                'message' => "PO Tracking updated for \"{$item->description}\" [{$control->process}].{$statusText}",
             ]);
         });
 

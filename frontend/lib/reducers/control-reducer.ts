@@ -138,6 +138,8 @@ export function reduceControls(next: AppState, state: AppState, action: AppActio
       const effectiveNotes = action.status === "Problem"
         ? (action.problemNotes?.trim() || action.tracking.notes?.trim() || "")
         : (action.tracking.notes?.trim() ?? control.poTracking?.notes ?? "");
+      const previousTarget =
+        control.poTracking?.targetArrival || item.controls.find((c) => c.process === "Arrival")?.targetDate;
       control.poTracking = {
         ...control.poTracking,
         supplier: action.tracking.supplier?.trim() ?? "",
@@ -156,6 +158,12 @@ export function reduceControls(next: AppState, state: AppState, action: AppActio
         if (arrivalCtrl) {
           arrivalCtrl.targetDate = action.tracking.targetArrival.trim();
         }
+      } else if (action.status === undefined && action.tracking.targetArrival === "") {
+        // An edit that empties the date clears its copies too, as the server does.
+        const arrivalCtrl = item.controls.find((c) => c.process === "Arrival");
+        if (arrivalCtrl) arrivalCtrl.targetDate = undefined;
+        item.arrivalTargetDate = undefined;
+        if (control.targetDate === previousTarget) control.targetDate = undefined;
       }
 
       if (action.qty !== undefined && action.qty > 0) {

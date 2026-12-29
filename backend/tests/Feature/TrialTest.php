@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\JO;
+use App\Models\TrialEntryPhoto;
 use App\Models\Project;
 use App\Models\TrialSession;
 use App\Models\User;
@@ -130,7 +131,7 @@ class TrialTest extends TestCase
                 'photo' => $fakePdf,
             ], ['Accept' => 'application/json']);
 
-        $this->assertTrue(in_array($response->status(), [422, 500]));
+        $response->assertStatus(422);
 
         // Test file > 5MB
         $largeImage = UploadedFile::fake()->image('huge.jpg')->size(6000); // 6MB
@@ -140,6 +141,48 @@ class TrialTest extends TestCase
             ], ['Accept' => 'application/json']);
 
         $largeResponse->assertStatus(422);
+    }
+
+    public function test_removing_a_draft_photo_keeps_files_still_in_use(): void
+    {
+        $session = $this->jo->trialSessions()->create([
+            'name' => 'T0',
+            'trial_date' => '2026-09-10',
+            'update_date' => '2026-09-10',
+            'customer' => 'PT Astra',
+            'job_no' => 'JO-TRIAL-01',
+            'pic_name' => 'Staff',
+            'approved_by_name' => 'Lead',
+        ]);
+        $entry = $session->findings()->create(['order' => 1])
+            ->entries()->create(['section' => 'problems', 'order' => 1, 'text' => 'Burr']);
+        $this->withHeader('Authorization', 'Bearer ' . $this->token);
+
+        $upload = function () use ($entry): array {
+            $id = $this->post("/api/trial-entries/{$entry->id}/photos", [
+                'photo' => UploadedFile::fake()->image('p.jpg', 64, 48),
+            ], ['Accept' => 'application/json'])->assertStatus(201)->json('data.id');
+
+            return [$id, TrialEntryPhoto::findOrFail($id)->path];
+        };
+
+        // Shared with the published report.
+        [$publishedId, $publishedPath] = $upload();
+        $this->postJson("/api/trial-sessions/{$session->id}/publish")->assertOk();
+        $this->deleteJson("/api/trial-entry-photos/{$publishedId}")->assertOk();
+        $this->assertDatabaseMissing('trial_entry_photos', ['id' => $publishedId]);
+        Storage::disk('public')->assertExists($publishedPath);
+
+        // Shared with a duplicated report.
+        [$copiedId, $copiedPath] = $upload();
+        $this->postJson("/api/trial-sessions/{$session->id}/duplicate", ['name' => 'T1'])->assertStatus(201);
+        $this->deleteJson("/api/trial-entry-photos/{$copiedId}")->assertOk();
+        Storage::disk('public')->assertExists($copiedPath);
+
+        // Used nowhere else: the file is removed.
+        [$unusedId, $unusedPath] = $upload();
+        $this->deleteJson("/api/trial-entry-photos/{$unusedId}")->assertOk();
+        Storage::disk('public')->assertMissing($unusedPath);
     }
 
     public function test_can_duplicate_trial_session(): void

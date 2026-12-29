@@ -164,45 +164,63 @@ class ItemController extends Controller
             $isSubcont = $validated['isSubcont'];
             $now = Carbon::now();
 
-            $updateData = [
-                'is_subcont' => $isSubcont,
-                'subcont_notes' => $validated['subcontNotes'] ?? null,
-                'subcont_supplier' => $validated['subcontSupplier'] ?? null,
-                'subcont_status' => $validated['subcontStatus'] ?? ($isSubcont ? 'In Progress' : null),
-                'subcont_process' => $validated['subcontProcess'] ?? null,
-                'arrival_target_date' => $validated['arrivalTargetDate'] ?? null,
+            // Only fields present in the request are written: the tracker sends partial updates.
+            // A field sent empty arrives as null and clears the column.
+            $updateData = ['is_subcont' => $isSubcont];
+            $optional = [
+                'subcontNotes' => 'subcont_notes',
+                'subcontSupplier' => 'subcont_supplier',
+                'subcontProcess' => 'subcont_process',
+                'arrivalTargetDate' => 'arrival_target_date',
             ];
+            foreach ($optional as $input => $column) {
+                if (array_key_exists($input, $validated)) {
+                    $updateData[$column] = $validated[$input];
+                }
+            }
 
             if (isset($validated['qty'])) {
                 $updateData['qty'] = $validated['qty'];
             }
 
+            $status = null;
+            if ($isSubcont) {
+                $current = $item->is_subcont ? $item->subcont_status : null;
+                $status = $validated['subcontStatus'] ?? $current ?? 'In Progress';
+            }
+            $updateData['subcont_status'] = $status;
+
+            // Stamped when the item first becomes Done, cleared when it leaves Done.
+            $updateData['subcont_done_at'] = $status === 'Done'
+                ? ($item->subcont_status === 'Done' ? ($item->subcont_done_at ?? $now) : $now)
+                : null;
+
             if ($isSubcont && !$item->subcont_dispatch_date) {
                 $updateData['subcont_dispatch_date'] = $now;
             }
 
-            if (($validated['subcontStatus'] ?? null) === 'Done') {
-                $updateData['subcont_done_at'] = $now;
-            }
-
             $item->update($updateData);
 
-            // If subcontProcess is set, update that control status to In Progress SC, Done, or Problem
-            if ($isSubcont && !empty($validated['subcontProcess'])) {
-                $ctrl = $item->controls()->where('process', $validated['subcontProcess'])->first();
+            // Keep the process control in step, but only when status or process was sent:
+            // editing a supplier or date must not move the control.
+            if ($isSubcont && (isset($validated['subcontStatus']) || !empty($validated['subcontProcess']))) {
+                // Entries that already lost their process still have the control marked SC.
+                $ctrl = $item->subcont_process
+                    ? $item->controls()->where('process', $item->subcont_process)->first()
+                    : $item->controls()->where('status', 'In Progress SC')->first();
                 if ($ctrl) {
-                    $subStatus = $validated['subcontStatus'] ?? '';
-                    $ctrlStatus = $subStatus === 'Done' ? 'Done' : ($subStatus === 'Problem' ? 'Problem' : 'In Progress SC');
+                    $ctrlStatus = $status === 'Done' ? 'Done' : ($status === 'Problem' ? 'Problem' : 'In Progress SC');
                     $ctrl->update([
                         'status' => $ctrlStatus,
-                        'notes' => $subStatus === 'Problem' ? ($validated['subcontNotes'] ?? $ctrl->notes) : $ctrl->notes,
-                        'in_progress_at' => in_array($ctrlStatus, ['In Progress', 'In Progress SC']) ? ($ctrl->in_progress_at ?? $now) : $ctrl->in_progress_at,
+                        'notes' => $status === 'Problem' ? ($validated['subcontNotes'] ?? $ctrl->notes) : $ctrl->notes,
+                        'in_progress_at' => $ctrlStatus === 'In Progress SC' ? ($ctrl->in_progress_at ?? $now) : $ctrl->in_progress_at,
                     ]);
                 }
             }
 
             $joId = $item->category->jo_id;
-            $supplierName = $validated['subcontSupplier'] ? " to {$validated['subcontSupplier']}" : '';
+            $supplier = $validated['subcontSupplier'] ?? null;
+            $supplierName = $supplier ? " to {$supplier}" : '';
             Activity::create([
                 'jo_id' => $joId,
                 'message' => $isSubcont

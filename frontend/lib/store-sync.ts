@@ -324,14 +324,6 @@ export function syncActionToBackend(
             .catch((err) => {
               console.warn("Failed to update PO tracking in database:", err?.message || err);
             });
-
-          const arrivalCtrl = it?.controls.find((c) => c.process === "Arrival");
-          if (arrivalCtrl?.id && action.status) {
-            api.updateControlStatus(arrivalCtrl.id, action.status, action.problemNotes).catch(() => {});
-          }
-          if (arrivalCtrl?.id && action.tracking.targetArrival) {
-            api.updateControlTargetDate(arrivalCtrl.id, action.tracking.targetArrival).catch(() => {});
-          }
         }
         break;
       }

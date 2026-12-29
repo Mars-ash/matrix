@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 class TrialSessionController extends Controller
 {
@@ -401,7 +402,11 @@ class TrialSessionController extends Controller
             'photo' => ['required', 'file', 'max:5120'], // 5MB
         ]);
 
-        $uploaded = $this->photoService->uploadPhoto($request->file('photo'));
+        try {
+            $uploaded = $this->photoService->uploadPhoto($request->file('photo'));
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         $photo = $entry->photos()->create([
             'name' => $uploaded['original_name'] ?: $uploaded['name'],
@@ -424,13 +429,26 @@ class TrialSessionController extends Controller
 
         $session = $photo->entry->finding->session;
 
-        // Delete from public storage if exists
-        Storage::disk('public')->delete($photo->path);
+        $path = $photo->path;
         $photo->delete();
+
+        // Published reports and duplicates can point at the same file.
+        if (!$this->isPhotoFileInUse($path)) {
+            Storage::disk('public')->delete($path);
+        }
 
         return response()->json([
             'data' => new TrialSessionResource($session->fresh(['findings.entries.photos'])),
             'message' => 'Photo removed successfully.',
         ]);
+    }
+
+    private function isPhotoFileInUse(string $path): bool
+    {
+        // Match on the unique file name: snapshots store URLs, with JSON-escaped slashes.
+        $fileName = basename($path);
+
+        return TrialEntryPhoto::where('path', $path)->exists()
+            || TrialSession::whereRaw('CAST(published_snapshot AS TEXT) LIKE ?', ["%{$fileName}%"])->exists();
     }
 }
