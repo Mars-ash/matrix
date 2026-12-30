@@ -1,12 +1,35 @@
 import type { Dispatch } from "react";
 import type { AppAction, AppState } from "./store-types";
-import type { Project, JO, Category, Item, TrialSession } from "./types";
-import { api } from "./api-client";
+import type {
+  Project,
+  JO,
+  Category,
+  Item,
+  TrialSession,
+  TrialSessionSnapshot,
+  TrialTextEntry,
+  TrialCorrectiveActionEntry,
+} from "./types";
+import { api, ApiError } from "./api-client";
+import { saveQueue } from "./save-queue";
 import { defaultControls } from "./category";
 import { isPoTrackingProcess, poTrackingLabel, isItemPoSent } from "./po-tracking";
 import { isItemSubcontSent } from "./subcont-tracking";
 import { findProjectAndJo } from "./reducers/reducer-utils";
-import { uid } from "./format";
+
+/** Typing is saved this long after it stops. */
+const TYPING_DELAY_MS = 800;
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+type SessionResponse = { data: TrialSession };
+
+/** For saves outside the report queue: tell the user instead of staying silent. */
+const failed = (what: string) => (err: unknown) => saveQueue.report(what, err);
+
+const excerpt = (value: unknown) => {
+  const text = String(value);
+  return text.length > 30 ? `${text.slice(0, 30)}…` : text;
+};
 
 /**
  * Dispatches background asynchronous API calls to synchronize optimistic
@@ -31,9 +54,7 @@ export function syncActionToBackend(
               });
             }
           })
-          .catch((err) => {
-            // Keep silent or debug log
-          });
+          .catch(failed("Proyek baru"));
         break;
 
       case "UPDATE_PROJECT":
@@ -43,13 +64,11 @@ export function syncActionToBackend(
             customer: action.customer,
             company: action.company,
           })
-          .catch((err) => {
-            console.warn("Failed to update project in database:", err?.message || err);
-          });
+          .catch(failed("Ubah proyek"));
         break;
 
       case "DELETE_PROJECT":
-        api.deleteProject(action.projectId).catch(() => {});
+        api.deleteProject(action.projectId).catch(failed("Hapus proyek"));
         break;
 
       case "CREATE_JO": {
@@ -74,14 +93,12 @@ export function syncActionToBackend(
               });
             }
           })
-          .catch((err) => {
-            console.warn("Failed to persist JO to database:", err?.message || err);
-          });
+          .catch(failed("JO baru"));
         break;
       }
 
       case "DELETE_JO":
-        api.deleteJO(action.joId).catch(() => {});
+        api.deleteJO(action.joId).catch(failed("Hapus JO"));
         break;
 
       case "ADD_CATEGORY":
@@ -103,9 +120,7 @@ export function syncActionToBackend(
               action.onCreated?.(res.data.id);
             }
           })
-          .catch((err) => {
-            console.warn("Failed to persist category to database:", err?.message || err);
-          });
+          .catch(failed("Kategori baru"));
         break;
 
       case "UPDATE_CATEGORY":
@@ -113,17 +128,13 @@ export function syncActionToBackend(
           .updateCategory(action.categoryId, {
             label: action.label,
           })
-          .catch((err) => {
-            console.warn("Failed to persist category update to database:", err?.message || err);
-          });
+          .catch(failed("Ubah kategori"));
         break;
 
       case "DELETE_CATEGORY":
         api
           .deleteCategory(action.categoryId)
-          .catch((err) => {
-            console.warn("Failed to delete category from database:", err?.message || err);
-          });
+          .catch(failed("Hapus kategori"));
         break;
 
       case "ADD_ITEM": {
@@ -142,9 +153,7 @@ export function syncActionToBackend(
               });
             }
           })
-          .catch((err) => {
-            console.warn("Failed to persist item to database:", err?.message || err);
-          });
+          .catch(failed("Item baru"));
         break;
       }
 
@@ -167,42 +176,34 @@ export function syncActionToBackend(
               });
             }
           })
-          .catch((err) => {
-            console.warn("Failed to persist batch items to database:", err?.message || err);
-          });
+          .catch(failed("Item baru"));
         break;
       }
 
       case "UPDATE_ITEM":
         api
           .updateItem(action.itemId, action.data)
-          .catch((err) => {
-            console.warn("Failed to update item in database:", err?.message || err);
-          });
+          .catch(failed("Ubah item"));
         break;
 
       case "DELETE_ITEM":
         api
           .deleteItem(action.itemId)
-          .catch((err) => {
-            console.warn("Failed to delete item from database:", err?.message || err);
-          });
+          .catch(failed("Hapus item"));
         break;
 
       case "BATCH_DELETE_ITEMS":
         api
           .batchDeleteItems(action.itemIds)
-          .catch((err) => {
-            console.warn("Failed to batch delete items from database:", err?.message || err);
-          });
+          .catch(failed("Hapus item"));
         break;
 
       case "FINISH_JO":
-        api.finishJO(action.joId).catch(() => {});
+        api.finishJO(action.joId).catch(failed("Selesaikan JO"));
         break;
 
       case "RESTORE_JO":
-        api.restoreJO(action.joId).catch(() => {});
+        api.restoreJO(action.joId).catch(failed("Pulihkan JO"));
         break;
 
       case "UPDATE_ITEM_SUBCONT": {
@@ -228,9 +229,7 @@ export function syncActionToBackend(
             qty: action.qty,
             arrivalTargetDate: action.arrivalTargetDate,
           })
-          .catch((err) => {
-            console.warn("Failed to update item subcont in database:", err?.message || err);
-          });
+          .catch(failed("Data subcont"));
         break;
       }
 
@@ -270,9 +269,7 @@ export function syncActionToBackend(
             targetArrival: action.targetArrival,
             notes: action.notes,
           })
-          .catch((err) => {
-            console.warn("Failed to bulk send PO in database:", err?.message || err);
-          });
+          .catch(failed("Kirim PO"));
         break;
       }
 
@@ -283,18 +280,14 @@ export function syncActionToBackend(
         const it = cat?.items.find((i) => i.id === action.itemId || (i as any).tempId === action.itemId);
         const ctrl = it?.controls.find((c) => c.process === action.process);
         if (ctrl?.id) {
-          api.updateControlStatus(ctrl.id, action.status, action.notes).catch((err) => {
-            console.warn("Failed to update control status in database:", err?.message || err);
-          });
+          api.updateControlStatus(ctrl.id, action.status, action.notes).catch(failed("Status proses"));
         }
         if (action.status === "In Progress SC" && it?.id) {
           api.updateItemSubcont(it.id, {
             isSubcont: true,
             subcontProcess: action.process,
             subcontStatus: "In Progress",
-          }).catch((err) => {
-            console.warn("Failed to update item subcont in database:", err?.message || err);
-          });
+          }).catch(failed("Status proses"));
         }
         break;
       }
@@ -321,9 +314,7 @@ export function syncActionToBackend(
               notes: resolvedNotes,
               qty: action.qty,
             })
-            .catch((err) => {
-              console.warn("Failed to update PO tracking in database:", err?.message || err);
-            });
+            .catch(failed("Tracking PO"));
         }
         break;
       }
@@ -335,9 +326,7 @@ export function syncActionToBackend(
         const it = cat?.items.find((i) => i.id === action.itemId || (i as any).tempId === action.itemId);
         const ctrl = it?.controls.find((c) => c.process === action.process);
         if (ctrl?.id) {
-          api.updateControlTargetDate(ctrl.id, action.targetDate).catch((err) => {
-            console.warn("Failed to update control target date in database:", err?.message || err);
-          });
+          api.updateControlTargetDate(ctrl.id, action.targetDate).catch(failed("Tanggal target"));
         }
         break;
       }
@@ -364,9 +353,7 @@ export function syncActionToBackend(
             status: action.status,
             notes: action.notes,
           })
-          .catch((err) => {
-            console.warn("Failed to bulk update status in database:", err?.message || err);
-          });
+          .catch(failed("Status proses"));
         break;
       }
 
@@ -390,7 +377,7 @@ export function syncActionToBackend(
             supplier: action.supplier,
             arrivalTargetDate: action.arrivalTargetDate,
           })
-          .catch(() => {});
+          .catch(failed("Kirim subcont"));
         break;
       }
 
@@ -400,210 +387,224 @@ export function syncActionToBackend(
             itemIds: action.itemIds,
             targetDate: action.targetDate,
           })
-          .catch(() => {});
+          .catch(failed("Target kedatangan"));
         break;
 
-      case "CREATE_TRIAL_SESSION":
-        api
-          .createTrialSession(action.joId, {
-            id: action.session.id,
-            name: action.session.name,
-            trialDate: action.session.trialDate,
-            updateDate: action.session.updateDate,
-            customer: action.session.customer,
-            jobNo: action.session.jobNo,
-            picName: action.session.picName,
-            approvedByName: action.session.approvedByName,
-          })
-          .then((res) => {
-            if (res.data?.id && res.data.id !== action.session.id) {
-              const { jo } = findProjectAndJo(state.projects, action.projectId, action.joId);
-              const s = (jo?.trialSessions ?? []).find(
-                (sess) =>
-                  sess.id === action.session.id ||
-                  (sess.name && sess.name.trim().toLowerCase() === action.session.name.trim().toLowerCase())
-              );
-              if (s) {
-                s.id = res.data.id;
-              }
+      case "CREATE_TRIAL_SESSION": {
+        const { session } = action;
+        saveQueue.save({
+          label: `Laporan baru "${session.name}"`,
+          entities: [session.id],
+          creates: session.id,
+          run: (options) =>
+            api.createTrialSession(
+              action.joId,
+              {
+                id: session.id,
+                name: session.name,
+                trialDate: session.trialDate,
+                updateDate: session.updateDate,
+                customer: session.customer,
+                jobNo: session.jobNo,
+                picName: session.picName,
+                approvedByName: session.approvedByName,
+              },
+              options
+            ),
+          // The server starts a report with a blank finding under its own IDs.
+          onDone: (res) =>
+            rawDispatch({
+              type: "SYNC_TRIAL_SESSION",
+              projectId: action.projectId,
+              joId: action.joId,
+              session: (res as SessionResponse).data,
+            }),
+        });
+        break;
+      }
+
+      case "DUPLICATE_TRIAL_SESSION": {
+        const { session, sourceSessionId } = action;
+        saveQueue.save({
+          label: `Duplikat laporan "${session.name}"`,
+          entities: [session.id, sourceSessionId],
+          creates: session.id,
+          run: async (options) => {
+            // The server copies what it has, so wait until it has the source's changes.
+            if (saveQueue.hasFailed(sourceSessionId)) {
+              throw new ApiError("Ada perubahan laporan yang belum tersimpan", 409);
             }
-          })
-          .catch(() => {});
+            return api.duplicateTrialSession(
+              sourceSessionId,
+              { id: session.id, name: session.name, trialDate: session.trialDate, updateDate: session.updateDate },
+              options
+            );
+          },
+          onDone: (res) =>
+            rawDispatch({
+              type: "SYNC_TRIAL_SESSION",
+              projectId: action.projectId,
+              joId: action.joId,
+              session: (res as SessionResponse).data,
+              isCopy: true,
+            }),
+        });
         break;
-
-      case "DUPLICATE_TRIAL_SESSION":
-        api
-          .duplicateTrialSession(action.sourceSessionId, action.session.name)
-          .catch(() => {});
-        break;
+      }
 
       case "UPDATE_TRIAL_SESSION":
-        api
-          .updateTrialSession(action.sessionId, action.updates)
-          .catch(async (err) => {
-            if (err?.status === 404 || err?.statusCode === 404) {
-              const { jo } = findProjectAndJo(state.projects, action.projectId, action.joId);
-              const session = (jo?.trialSessions ?? []).find((s) => s.id === action.sessionId);
-              if (session) {
-                try {
-                  const createRes = await api.createTrialSession(action.joId, {
-                    id: session.id,
-                    name: session.name,
-                    trialDate: session.trialDate,
-                    updateDate: session.updateDate,
-                    customer: session.customer,
-                    jobNo: session.jobNo,
-                    picName: session.picName,
-                    approvedByName: session.approvedByName,
-                  });
-                  const finalId = createRes.data?.id || session.id;
-                  session.id = finalId;
-                  await api.updateTrialSession(finalId, action.updates);
-                } catch {
-                  // Silent fallback
-                }
-              }
-            }
+        for (const [field, value] of Object.entries(action.updates)) {
+          if (value === undefined) continue;
+          saveQueue.save({
+            label: `Data laporan: "${excerpt(value)}"`,
+            entities: [action.sessionId],
+            key: `session:${action.sessionId}:${field}`,
+            delayMs: TYPING_DELAY_MS,
+            run: (options) => api.updateTrialSession(action.sessionId, { [field]: value }, options),
           });
+        }
         break;
 
       case "PUBLISH_TRIAL_SESSION_TO_VIEWER": {
         const { jo } = findProjectAndJo(state.projects, action.projectId, action.joId);
-        const session = (jo?.trialSessions ?? []).find(
-          (s) => s.id === action.sessionId || (s.name && s.name.trim().toLowerCase() === action.sessionId.trim().toLowerCase())
-        );
-        if (session) {
-          const isUuid = (id?: string) => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
-          let targetSessionId = session.id;
-          if (!isUuid(targetSessionId)) {
-            const matchWithBackendId = (jo?.trialSessions ?? []).find(
-              (s) => isUuid(s.id) && s.name.trim().toLowerCase() === session.name.trim().toLowerCase()
-            );
-            if (matchWithBackendId) {
-              targetSessionId = matchWithBackendId.id;
-              session.id = matchWithBackendId.id;
-            } else {
-              targetSessionId = uid();
-              session.id = targetSessionId;
+        const session = (jo?.trialSessions ?? []).find((s) => s.id === action.sessionId);
+        if (!session) break;
+        const at = new Date().toISOString();
+        const snapshot: TrialSessionSnapshot = {
+          id: session.id,
+          joId: session.joId,
+          name: session.name,
+          trialDate: session.trialDate,
+          updateDate: at,
+          customer: session.customer,
+          jobNo: session.jobNo,
+          picName: session.picName,
+          approvedByName: session.approvedByName,
+          findings: structuredClone(session.findings ?? []),
+          createdAt: session.createdAt,
+          updatedAt: at,
+        };
+        saveQueue.save({
+          label: `Update "${session.name}" ke viewer`,
+          entities: [session.id],
+          key: `publish:${session.id}`,
+          outdatedByEdits: true,
+          timeoutMs: UPLOAD_TIMEOUT_MS,
+          run: async (options) => {
+            // The customer must not see text that the draft on the server does not have.
+            if (saveQueue.hasFailed(session.id)) {
+              throw new ApiError("Ada perubahan laporan yang belum tersimpan", 409);
             }
-          }
-          const now = new Date().toISOString();
-          const freshSnapshot: TrialSession = {
-            id: targetSessionId,
-            joId: session.joId,
-            name: session.name,
-            trialDate: session.trialDate,
-            updateDate: now,
-            customer: session.customer,
-            jobNo: session.jobNo,
-            picName: session.picName,
-            approvedByName: session.approvedByName,
-            findings: JSON.parse(JSON.stringify(session.findings ?? [])),
-            createdAt: session.createdAt,
-            updatedAt: now,
-          };
-          api.publishTrialSession(targetSessionId, freshSnapshot).catch(async (err) => {
-            if (err?.status === 404 || err?.statusCode === 404) {
-              try {
-                const createRes = await api.createTrialSession(action.joId, {
-                  id: targetSessionId,
-                  name: session.name,
-                  trialDate: session.trialDate,
-                  updateDate: session.updateDate,
-                  customer: session.customer,
-                  jobNo: session.jobNo,
-                  picName: session.picName,
-                  approvedByName: session.approvedByName,
-                });
-                const finalId = createRes.data?.id || targetSessionId;
-                session.id = finalId;
-                freshSnapshot.id = finalId;
-                await api.publishTrialSession(finalId, freshSnapshot);
-              } catch {
-                // Silent fallback
-              }
-            }
-          });
-        }
+            return api.publishTrialSession(session.id, snapshot, options);
+          },
+          onDone: () => rawDispatch({ ...action, confirmed: { snapshot, at } }),
+        });
         break;
       }
 
       case "DELETE_TRIAL_SESSION":
-        api.deleteTrialSession(action.sessionId).catch(() => {});
+        saveQueue.save({
+          label: "Hapus laporan",
+          entities: [action.sessionId],
+          removes: action.sessionId,
+          run: (options) => api.deleteTrialSession(action.sessionId, options),
+        });
         break;
 
       case "DELETE_JO":
         // Handled above (lines 1373-1375)
         break;
 
-      case "ADD_TRIAL_FINDING":
-        api.addTrialFinding(action.sessionId, { id: action.finding.id }).catch(async (err) => {
-          if (err?.status === 404 || err?.statusCode === 404) {
-            const { jo } = findProjectAndJo(state.projects, action.projectId, action.joId);
-            const session = (jo?.trialSessions ?? []).find((s) => s.id === action.sessionId);
-            if (session) {
-              try {
-                const createRes = await api.createTrialSession(action.joId, {
-                  id: session.id,
-                  name: session.name,
-                  trialDate: session.trialDate,
-                  updateDate: session.updateDate,
-                  customer: session.customer,
-                  jobNo: session.jobNo,
-                  picName: session.picName,
-                  approvedByName: session.approvedByName,
-                });
-                const finalId = createRes.data?.id || session.id;
-                session.id = finalId;
-                await api.addTrialFinding(finalId, { id: action.finding.id });
-              } catch {
-                // Silent fallback
-              }
-            }
-          }
+      case "ADD_TRIAL_FINDING": {
+        const { finding } = action;
+        const entryIds = {
+          problems: finding.problems[0]?.id,
+          causes: finding.causes[0]?.id,
+          correctiveActions: finding.correctiveActions[0]?.id,
+        };
+        saveQueue.save({
+          label: "Temuan baru",
+          entities: [action.sessionId, finding.id],
+          creates: finding.id,
+          run: (options) => api.addTrialFinding(action.sessionId, { id: finding.id, entryIds }, options),
+        });
+        break;
+      }
+
+      case "DELETE_TRIAL_FINDING":
+        saveQueue.save({
+          label: "Hapus temuan",
+          entities: [action.sessionId, action.findingId],
+          removes: action.findingId,
+          run: (options) => api.deleteTrialFinding(action.findingId, options),
         });
         break;
 
-      case "DELETE_TRIAL_FINDING":
-        api.deleteTrialFinding(action.findingId).catch(() => {});
+      case "ADD_TRIAL_ENTRY": {
+        const entry = action.entry as TrialTextEntry & Partial<TrialCorrectiveActionEntry>;
+        saveQueue.save({
+          label: "Baris baru",
+          entities: [action.sessionId, action.findingId, entry.id],
+          creates: entry.id,
+          run: (options) =>
+            api.addTrialEntry(
+              action.findingId,
+              {
+                id: entry.id,
+                section: action.section,
+                text: entry.text,
+                targetDate: entry.targetDate,
+                pic: entry.pic,
+                status: entry.status,
+              },
+              options
+            ),
+        });
         break;
-
-      case "ADD_TRIAL_ENTRY":
-        api
-          .addTrialEntry(action.findingId, {
-            id: (action.entry as any).id,
-            section: action.section,
-            text: (action.entry as any).text,
-            targetDate: (action.entry as any).targetDate,
-            pic: (action.entry as any).pic,
-            status: (action.entry as any).status,
-          })
-          .catch(() => {});
-        break;
+      }
 
       case "UPDATE_TRIAL_ENTRY":
-        api
-          .updateTrialEntry(action.entryId, {
-            text: (action.updates as any).text,
-            targetDate: (action.updates as any).targetDate,
-            pic: (action.updates as any).pic,
-            status: (action.updates as any).status,
-          })
-          .catch(() => {});
-        break;
-
-      case "DELETE_TRIAL_ENTRY":
-        api.deleteTrialEntry(action.entryId).catch(() => {});
-        break;
-
-      case "ADD_TRIAL_ENTRY_PHOTO":
-        if (action.file) {
-          api.uploadTrialPhoto(action.entryId, action.file).catch(() => {});
+        for (const [field, value] of Object.entries(action.updates)) {
+          if (value === undefined) continue;
+          saveQueue.save({
+            label: `Isian laporan: "${excerpt(value)}"`,
+            entities: [action.sessionId, action.findingId, action.entryId],
+            key: `entry:${action.entryId}:${field}`,
+            delayMs: TYPING_DELAY_MS,
+            run: (options) => api.updateTrialEntry(action.entryId, { [field]: value }, options),
+          });
         }
         break;
 
+      case "DELETE_TRIAL_ENTRY":
+        saveQueue.save({
+          label: "Hapus baris",
+          entities: [action.sessionId, action.findingId, action.entryId],
+          removes: action.entryId,
+          run: (options) => api.deleteTrialEntry(action.entryId, options),
+        });
+        break;
+
+      case "ADD_TRIAL_ENTRY_PHOTO": {
+        const { file, photo } = action;
+        if (!file) break;
+        saveQueue.save({
+          label: `Foto "${photo.name}"`,
+          entities: [action.sessionId, action.findingId, action.entryId, photo.id],
+          creates: photo.id,
+          timeoutMs: UPLOAD_TIMEOUT_MS,
+          run: (options) => api.uploadTrialPhoto(action.entryId, file, photo.id, options),
+        });
+        break;
+      }
+
       case "REMOVE_TRIAL_ENTRY_PHOTO":
-        api.deleteTrialPhoto(action.photoId).catch(() => {});
+        saveQueue.save({
+          label: "Hapus foto",
+          entities: [action.sessionId, action.findingId, action.entryId, action.photoId],
+          removes: action.photoId,
+          run: (options) => api.deleteTrialPhoto(action.photoId, options),
+        });
         break;
 
       case "ADD_PROCESS_PHOTO": {
@@ -629,9 +630,7 @@ export function syncActionToBackend(
                 });
               }
             })
-            .catch((err) => {
-              console.warn("Failed to upload process photo to database:", err?.message || err);
-            });
+            .catch(failed("Foto proses"));
         }
         break;
       }
@@ -641,9 +640,7 @@ export function syncActionToBackend(
         if (isUuid) {
           api
             .deleteControlPhoto(action.photoId)
-            .catch((err) => {
-              console.warn("Failed to delete process photo from database:", err?.message || err);
-            });
+            .catch(failed("Hapus foto proses"));
         }
         break;
       }

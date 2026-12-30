@@ -1,8 +1,9 @@
 "use client";
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useSyncExternalStore } from "react";
 import { TrialFindingCard } from "./trial-finding-card";
 import { useAppDispatch } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
+import { saveQueue, type ReportStatus } from "@/lib/save-queue";
 import { formatDisplayDateTime, uid } from "@/lib/format";
 import {
   sortTrialFindings,
@@ -10,6 +11,13 @@ import {
   hasUnpublishedTrialChanges,
 } from "@/lib/trial-report";
 import type { TrialSession, TrialFinding } from "@/lib/types";
+
+const SAVE_STATUS: Record<ReportStatus, { text: string; color: string } | null> = {
+  idle: null,
+  saving: { text: "Menyimpan…", color: "var(--color-text-secondary)" },
+  saved: { text: "Tersimpan", color: "var(--color-status-done)" },
+  error: { text: "Belum tersimpan", color: "var(--color-status-in-progress, #d97706)" },
+};
 
 interface TrialReportEditorProps {
   projectId: string;
@@ -29,7 +37,14 @@ export function TrialReportEditor({
   const sortedFindings = sortTrialFindings(session.findings);
   const derivedStatus = deriveTrialSessionStatus(session);
   const isUnpublished = hasUnpublishedTrialChanges(session);
-  const [showToast, setShowToast] = useState(false);
+  const saveStatus =
+    SAVE_STATUS[
+      useSyncExternalStore(
+        saveQueue.subscribe,
+        () => saveQueue.status(session.id),
+        (): ReportStatus => "idle"
+      )
+    ];
 
   const formatPublishedTimestamp = (iso?: string) => {
     if (!iso) return "Belum pernah";
@@ -43,8 +58,6 @@ export function TrialReportEditor({
       joId,
       sessionId: session.id,
     });
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 4000);
   };
 
   // Set of expanded finding IDs (default: all findings expanded so inputs and statuses are immediately accessible)
@@ -52,10 +65,11 @@ export function TrialReportEditor({
     () => new Set((session.findings ?? []).map((f) => f.id))
   );
 
-  // Expand all findings when session changes
+  // Expand all findings when session changes, or when a new report's first finding arrives
+  const hasFindings = (session.findings ?? []).length > 0;
   useEffect(() => {
     setExpandedIds(new Set((session.findings ?? []).map((f) => f.id)));
-  }, [session.id]);
+  }, [session.id, hasFindings]);
 
   // Auto-expand highlighted finding if smart search jumps to it
   useEffect(() => {
@@ -164,7 +178,8 @@ export function TrialReportEditor({
   };
 
   return (
-    <div className="trial-editor">
+    // Leaving any field saves it at once (React's onBlur also fires for children).
+    <div className="trial-editor" onBlur={() => saveQueue.flush()}>
       {/* Staff Engineering Synchronization Bar */}
       {isController && (
         <div
@@ -242,11 +257,9 @@ export function TrialReportEditor({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {showToast && (
-              <span style={{ fontSize: 12, color: "var(--color-status-done)", fontWeight: 500 }}>
-                Tersimpan
-              </span>
-            )}
+            <span role="status" style={{ fontSize: 12, color: saveStatus?.color, fontWeight: 500 }}>
+              {saveStatus?.text}
+            </span>
             <button
               type="button"
               onClick={handlePublishToViewer}

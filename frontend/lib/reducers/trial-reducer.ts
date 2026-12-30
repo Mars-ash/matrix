@@ -77,10 +77,10 @@ export function reduceTrials(next: AppState, state: AppState, action: AppAction)
         (s) => s.id === action.sessionId || (s.name && s.name.trim().toLowerCase() === action.sessionId.trim().toLowerCase())
       );
       if (!session) return state;
-      const now = new Date().toISOString();
+      const now = action.confirmed?.at ?? new Date().toISOString();
       session.updateDate = now;
       session.updatedAt = now;
-      session.publishedSnapshot = {
+      session.publishedSnapshot = action.confirmed?.snapshot ?? {
         id: session.id,
         joId: session.joId,
         name: session.name,
@@ -95,6 +95,24 @@ export function reduceTrials(next: AppState, state: AppState, action: AppAction)
         updatedAt: now,
       };
       session.lastPublishedAt = now;
+      return next;
+    }
+
+    case "SYNC_TRIAL_SESSION": {
+      const { jo } = findProjectAndJo(next.projects, action.projectId, action.joId);
+      if (!jo) return state;
+      const sessions = (jo.trialSessions ??= []);
+      const local = sessions.find((s) => s.id === action.session.id);
+      if (!local) {
+        if (!action.isCopy) return state;
+        sessions.push(action.session);
+        return next;
+      }
+      // Take the server's findings (and their IDs); keep any added while the request was out.
+      const fromServer = new Set(action.session.findings.map((f) => f.id));
+      const last = Math.max(0, ...action.session.findings.map((f) => f.order));
+      const added = local.findings.filter((f) => !fromServer.has(f.id));
+      local.findings = [...action.session.findings, ...added.map((f, i) => ({ ...f, order: last + i + 1 }))];
       return next;
     }
 

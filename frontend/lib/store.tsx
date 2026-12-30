@@ -14,6 +14,7 @@ import { api } from "./api-client";
 import { useAuth } from "./auth";
 import { isSessionSwitching } from "./auth-storage";
 import { syncActionToBackend } from "./store-sync";
+import { saveQueue } from "./save-queue";
 import { ProjectsReloadContext } from "./projects-reload";
 
 // Re-export store types
@@ -216,10 +217,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
+    const reportedBefore = saveQueue.mark();
     api
       .getProjects()
       .then((res) => {
         if (active) {
+          // Fresh server data replaces what those failed saves had changed on screen.
+          saveQueue.clearReported(reportedBefore);
           rawDispatch({ type: "SET_PROJECTS", projects: res.data || [] });
           isHydratedRef.current = true;
           if (res.data && res.data.length > 0) {
@@ -249,8 +253,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Async API synchronization wrapper
   const dispatch: Dispatch<AppAction> = (action: AppAction) => {
-    // 1. Optimistic instant local update
-    rawDispatch(action);
+    // 1. Optimistic instant local update. A duplicate and a publish wait for the
+    //    server, so neither looks done before it is.
+    if (action.type !== "DUPLICATE_TRIAL_SESSION" && action.type !== "PUBLISH_TRIAL_SESSION_TO_VIEWER") {
+      rawDispatch(action);
+    }
 
     // 2. Background API persistence
     syncActionToBackend(action, rawDispatch, () => stateRef.current);

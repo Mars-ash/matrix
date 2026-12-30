@@ -13,6 +13,8 @@ use App\Models\TrialFinding;
 use App\Models\TrialSession;
 use App\Services\PhotoUploadService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +71,11 @@ class TrialSessionController extends Controller
             'approvedByName' => ['nullable', 'string', 'max:255'],
         ]);
 
+        // A repeat of a create whose response was lost: it is already done.
+        if ($existing = $this->alreadyCreated($jo->trialSessions(), $validated['id'] ?? null)) {
+            return $this->sessionResponse($existing, 'Trial Session already exists.');
+        }
+
         $session = DB::transaction(function () use ($validated, $jo) {
             $nowDate = Carbon::now()->format('Y-m-d');
 
@@ -116,31 +123,37 @@ class TrialSessionController extends Controller
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
+        // Empty strings arrive as null. A report needs a name and dates, so reject
+        // emptying those rather than ignoring it; the other fields may be cleared.
         $validated = $request->validate([
-            'name' => ['nullable', 'string', 'max:255'],
-            'trialDate' => ['nullable', 'date'],
-            'updateDate' => ['nullable', 'date'],
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'trialDate' => ['sometimes', 'required', 'date'],
+            'updateDate' => ['sometimes', 'required', 'date'],
             'customer' => ['nullable', 'string', 'max:255'],
             'jobNo' => ['nullable', 'string', 'max:255'],
             'picName' => ['nullable', 'string', 'max:255'],
             'approvedByName' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $columns = [
+            'name' => 'name',
+            'trialDate' => 'trial_date',
+            'updateDate' => 'update_date',
+            'customer' => 'customer',
+            'jobNo' => 'job_no',
+            'picName' => 'pic_name',
+            'approvedByName' => 'approved_by_name',
+        ];
         $updateData = [];
-        if (isset($validated['name'])) $updateData['name'] = $validated['name'];
-        if (isset($validated['trialDate'])) $updateData['trial_date'] = $validated['trialDate'];
-        if (isset($validated['updateDate'])) $updateData['update_date'] = $validated['updateDate'];
-        if (isset($validated['customer'])) $updateData['customer'] = $validated['customer'];
-        if (isset($validated['jobNo'])) $updateData['job_no'] = $validated['jobNo'];
-        if (isset($validated['picName'])) $updateData['pic_name'] = $validated['picName'];
-        if (isset($validated['approvedByName'])) $updateData['approved_by_name'] = $validated['approvedByName'];
+        foreach ($columns as $input => $column) {
+            if (array_key_exists($input, $validated)) {
+                $updateData[$column] = $validated[$input] ?? '';
+            }
+        }
 
         $session->update($updateData);
 
-        return response()->json([
-            'data' => new TrialSessionResource($session->load(['findings.entries.photos'])),
-            'message' => 'Trial Session updated successfully.',
-        ]);
+        return $this->sessionResponse($session, 'Trial Session updated successfully.');
     }
 
     public function duplicate(Request $request, TrialSession $session): JsonResponse
@@ -150,21 +163,30 @@ class TrialSessionController extends Controller
         }
 
         $validated = $request->validate([
+            'id' => ['nullable', 'uuid'],
             'name' => ['nullable', 'string', 'max:255'],
+            'trialDate' => ['nullable', 'date'],
+            'updateDate' => ['nullable', 'date'],
         ]);
+
+        if ($existing = $this->alreadyCreated($session->jo->trialSessions(), $validated['id'] ?? null)) {
+            return $this->sessionResponse($existing, 'Trial Session already duplicated.');
+        }
 
         $newSession = DB::transaction(function () use ($validated, $session) {
             $newName = $validated['name'] ?? ($session->name . ' (Copy)');
             $nowDate = Carbon::now()->format('Y-m-d');
 
-            $copy = $session->replicate(['id', 'created_at', 'updated_at']);
-            $copy->id = (string) Str::uuid();
+            // A copy starts as a draft: copying the snapshot would show it to the customer.
+            $copy = $session->replicate(['id', 'created_at', 'updated_at', 'published_snapshot', 'last_published_at']);
+            $copy->id = $validated['id'] ?? (string) Str::uuid();
             $copy->name = $newName;
-            $copy->update_date = $nowDate;
+            $copy->trial_date = $validated['trialDate'] ?? $session->trial_date;
+            $copy->update_date = $validated['updateDate'] ?? $nowDate;
             $copy->save();
 
-            // Deep clone findings, entries, and photo references
-            foreach ($session->findings()->with('entries.photos')->get() as $finding) {
+            // Deep clone findings and entries. Photos are evidence of one trial and are not copied.
+            foreach ($session->findings()->with('entries')->get() as $finding) {
                 $newFinding = $finding->replicate(['id', 'created_at', 'updated_at']);
                 $newFinding->id = (string) Str::uuid();
                 $newFinding->trial_session_id = $copy->id;
@@ -175,13 +197,6 @@ class TrialSessionController extends Controller
                     $newEntry->id = (string) Str::uuid();
                     $newEntry->trial_finding_id = $newFinding->id;
                     $newEntry->save();
-
-                    foreach ($entry->photos as $photo) {
-                        $newPhoto = $photo->replicate(['id', 'created_at', 'updated_at']);
-                        $newPhoto->id = (string) Str::uuid();
-                        $newPhoto->trial_entry_id = $newEntry->id;
-                        $newPhoto->save();
-                    }
                 }
             }
 
@@ -271,7 +286,15 @@ class TrialSessionController extends Controller
 
         $validated = $request->validate([
             'id' => ['nullable', 'string', 'max:255'],
+            'entryIds' => ['nullable', 'array'],
+            'entryIds.problems' => ['nullable', 'uuid'],
+            'entryIds.causes' => ['nullable', 'uuid'],
+            'entryIds.correctiveActions' => ['nullable', 'uuid'],
         ]);
+
+        if ($this->alreadyCreated($session->findings(), $validated['id'] ?? null)) {
+            return $this->sessionResponse($session, 'Finding already added.');
+        }
 
         $nowDate = Carbon::now()->format('Y-m-d');
         $maxOrder = $session->findings()->max('order') ?? 0;
@@ -282,9 +305,12 @@ class TrialSessionController extends Controller
                 'order' => $maxOrder + 1,
             ]);
 
-            $finding->entries()->create(['section' => 'problems', 'order' => 1, 'text' => '']);
-            $finding->entries()->create(['section' => 'causes', 'order' => 1, 'text' => '']);
+            $entryId = fn (string $section) => $validated['entryIds'][$section] ?? (string) Str::uuid();
+
+            $finding->entries()->create(['id' => $entryId('problems'), 'section' => 'problems', 'order' => 1, 'text' => '']);
+            $finding->entries()->create(['id' => $entryId('causes'), 'section' => 'causes', 'order' => 1, 'text' => '']);
             $finding->entries()->create([
+                'id' => $entryId('correctiveActions'),
                 'section' => 'correctiveActions',
                 'order' => 1,
                 'text' => '',
@@ -331,6 +357,10 @@ class TrialSessionController extends Controller
             'pic' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'string', 'in:On Process,Close'],
         ]);
+
+        if ($this->alreadyCreated($finding->entries(), $validated['id'] ?? null)) {
+            return $this->sessionResponse($finding->session, 'Entry already added.');
+        }
 
         $maxOrder = $finding->entries()->where('section', $validated['section'])->max('order') ?? 0;
 
@@ -398,9 +428,14 @@ class TrialSessionController extends Controller
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
-        $request->validate([
+        $validated = $request->validate([
+            'id' => ['nullable', 'uuid'],
             'photo' => ['required', 'file', 'max:5120'], // 5MB
         ]);
+
+        if ($existing = $this->alreadyCreated($entry->photos(), $validated['id'] ?? null)) {
+            return $this->photoResponse($existing, $entry, 200);
+        }
 
         try {
             $uploaded = $this->photoService->uploadPhoto($request->file('photo'));
@@ -409,16 +444,13 @@ class TrialSessionController extends Controller
         }
 
         $photo = $entry->photos()->create([
+            'id' => $validated['id'] ?? (string) Str::uuid(),
             'name' => $uploaded['original_name'] ?: $uploaded['name'],
             'path' => $uploaded['path'],
             'added_at' => Carbon::now(),
         ]);
 
-        return response()->json([
-            'data' => new TrialEntryPhotoResource($photo),
-            'session' => new TrialSessionResource($entry->finding->session->fresh(['findings.entries.photos'])),
-            'message' => 'Photo uploaded successfully.',
-        ], 201);
+        return $this->photoResponse($photo, $entry, 201);
     }
 
     public function deletePhoto(Request $request, TrialEntryPhoto $photo): JsonResponse
@@ -450,5 +482,28 @@ class TrialSessionController extends Controller
 
         return TrialEntryPhoto::where('path', $path)->exists()
             || TrialSession::whereRaw('CAST(published_snapshot AS TEXT) LIKE ?', ["%{$fileName}%"])->exists();
+    }
+
+    /** The record a previous, identical request created under this parent, if any. */
+    private function alreadyCreated(HasMany $relation, ?string $id): ?Model
+    {
+        return $id && Str::isUuid($id) ? $relation->whereKey($id)->first() : null;
+    }
+
+    private function sessionResponse(TrialSession $session, string $message): JsonResponse
+    {
+        return response()->json([
+            'data' => new TrialSessionResource($session->fresh(['findings.entries.photos'])),
+            'message' => $message,
+        ]);
+    }
+
+    private function photoResponse(TrialEntryPhoto $photo, TrialEntry $entry, int $status): JsonResponse
+    {
+        return response()->json([
+            'data' => new TrialEntryPhotoResource($photo),
+            'session' => new TrialSessionResource($entry->finding->session->fresh(['findings.entries.photos'])),
+            'message' => 'Photo uploaded successfully.',
+        ], $status);
     }
 }
