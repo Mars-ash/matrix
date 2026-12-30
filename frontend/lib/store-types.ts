@@ -330,6 +330,16 @@ export type AppAction =
       projectId: string;
       joId: string;
       sessionId: string;
+      /** Set once the server has accepted it: what was sent, and when. */
+      confirmed?: { snapshot: TrialSessionSnapshot; at: string };
+    }
+  | {
+      type: "SYNC_TRIAL_SESSION";
+      projectId: string;
+      joId: string;
+      session: TrialSession;
+      /** A duplicate is added; a new report is only updated, so a deleted one stays deleted. */
+      isCopy?: boolean;
     }
   | {
       type: "DELETE_TRIAL_SESSION";

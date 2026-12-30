@@ -173,9 +173,9 @@ class TrialTest extends TestCase
         $this->assertDatabaseMissing('trial_entry_photos', ['id' => $publishedId]);
         Storage::disk('public')->assertExists($publishedPath);
 
-        // Shared with a duplicated report.
+        // Shared with a duplicate made before copies stopped taking photos.
         [$copiedId, $copiedPath] = $upload();
-        $this->postJson("/api/trial-sessions/{$session->id}/duplicate", ['name' => 'T1'])->assertStatus(201);
+        $entry->photos()->create(['name' => 'old copy', 'path' => $copiedPath, 'added_at' => now()]);
         $this->deleteJson("/api/trial-entry-photos/{$copiedId}")->assertOk();
         Storage::disk('public')->assertExists($copiedPath);
 

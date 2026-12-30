@@ -38,6 +38,15 @@ export default function TrialReportsPage({ params }: PageProps) {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
 
+  // A duplicate appears once the server has made it; open it then.
+  const [pendingCopyId, setPendingCopyId] = useState<string | null>(null);
+  useEffect(() => {
+    if (pendingCopyId && sessions.some((s) => s.id === pendingCopyId)) {
+      setSelectedId(pendingCopyId);
+      setPendingCopyId(null);
+    }
+  }, [pendingCopyId, sessions]);
+
   // Active session ID: immediately fall back to sessions[0] without waiting for a re-render
   const activeSessionId = useMemo(() => {
     if (selectedId && sessions.some((s) => s.id === selectedId)) {
@@ -121,7 +130,8 @@ export default function TrialReportsPage({ params }: PageProps) {
         sourceSessionId: sourceSession.id,
         session: duplicated,
       });
-      setSelectedId(duplicated.id);
+      setSelectedId(sourceSession.id);
+      setPendingCopyId(duplicated.id);
     },
     [dispatch, projectId, joId, selectedSession, sessions]
   );
@@ -206,7 +216,10 @@ export default function TrialReportsPage({ params }: PageProps) {
           joId={joId}
           sessions={sessions}
           selectedId={activeSessionId}
-          onSelectSession={setSelectedId}
+          onSelectSession={(id) => {
+            setPendingCopyId(null);
+            setSelectedId(id);
+          }}
           printSelectedIds={printSelectedIds}
           onTogglePrintSelect={handleTogglePrintSelect}
           onCreateNew={() => setCreateDialogOpen(true)}
@@ -214,7 +227,13 @@ export default function TrialReportsPage({ params }: PageProps) {
           onDeleteSession={handleDeleteSession}
         />
 
-        <div className="trial-page-editor-area">
+        {/* Someone who has started typing is not moved to the copy when it arrives. */}
+        <div className="trial-page-editor-area" onKeyDownCapture={() => setPendingCopyId(null)}>
+          {pendingCopyId && (
+            <p role="status" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+              Menduplikasi laporan… Salinan muncul setelah tersimpan di server.
+            </p>
+          )}
           {selectedSession ? (
             isViewer ? (
               <TrialReportMatrixView

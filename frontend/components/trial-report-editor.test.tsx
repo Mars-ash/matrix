@@ -1,7 +1,9 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, render, screen, fireEvent } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TrialReportEditor } from "./trial-report-editor";
 import { createTrialSessionSnapshot } from "@/lib/trial-report";
+import { saveQueue } from "@/lib/save-queue";
+import { ApiError } from "@/lib/api-client";
 import type { TrialSession } from "@/lib/types";
 
 const mockDispatch = vi.fn();
@@ -146,3 +148,52 @@ describe("TrialReportEditor synchronization indicator", () => {
     expect(labels.length).toBe(0);
   });
 });
+
+describe("TrialReportEditor save status", () => {
+  beforeEach(() => saveQueue.reset());
+
+  const show = (session = sampleSession) =>
+    render(<TrialReportEditor projectId="p-1" joId="jo-1" session={session} />);
+  const queue = (run: () => Promise<unknown>, extra: object = {}) =>
+    act(async () => {
+      saveQueue.save({ label: "x", entities: ["ts-1"], run, ...extra });
+    });
+
+  it("claims nothing before anything was changed", () => {
+    show();
+    expect(screen.queryByText(/Menyimpan|^Tersimpan$|Belum tersimpan/)).toBeNull();
+  });
+
+  it("shows saving, then saved", async () => {
+    show();
+    let finish = () => {};
+    await queue(() => new Promise<void>((r) => (finish = r)));
+    expect(screen.getByText("Menyimpan…")).toBeDefined();
+    await act(async () => finish());
+    expect(screen.getByText("Tersimpan")).toBeDefined();
+  });
+
+  it("shows when a change was not saved", async () => {
+    show();
+    await queue(() => Promise.reject(new ApiError("no", 422)));
+    expect(screen.getByText("Belum tersimpan")).toBeDefined();
+  });
+
+  it("does not say saved just because UPDATE was clicked", () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /UPDATE/i }));
+    expect(screen.queryByText("Tersimpan")).toBeNull();
+  });
+
+  it("saves a waiting edit when the field is left", async () => {
+    show();
+    const run = vi.fn().mockResolvedValue({});
+    await queue(run, { key: "k", delayMs: 800 });
+    expect(run).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.blur(screen.getByPlaceholderText("Masukkan nama session..."));
+    });
+    expect(run).toHaveBeenCalled();
+  });
+});
+

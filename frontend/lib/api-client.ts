@@ -78,12 +78,15 @@ export interface OcrExtractedItem {
 export class ApiError extends Error {
   status: number;
   data: unknown;
+  /** Seconds the server asked us to wait (Retry-After). */
+  retryAfter?: number;
 
-  constructor(message: string, status: number, data?: unknown) {
+  constructor(message: string, status: number, data?: unknown, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.data = data;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -100,7 +103,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const token = getAuthToken();
 
   const headers: HeadersInit = {
-    "Content-Type": "application/json",
+    // The browser sets the multipart boundary itself for file uploads.
+    ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
     Accept: "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
@@ -121,7 +125,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       // no json response
     }
     const message = errorData?.message || `API request failed with status ${response.status}`;
-    throw new ApiError(message, response.status, errorData);
+    const retryAfter = Number(response.headers?.get("Retry-After")) || undefined;
+    throw new ApiError(message, response.status, errorData, retryAfter);
   }
 
   return response.json();
@@ -507,9 +512,11 @@ export const api = {
       jobNo?: string;
       picName?: string;
       approvedByName?: string;
-    }
+    },
+    options?: RequestInit
   ): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/jos/${joId}/trial-sessions`, {
+      ...options,
       method: "POST",
       body: JSON.stringify(payload),
     });
@@ -517,16 +524,23 @@ export const api = {
 
   async updateTrialSession(
     sessionId: string,
-    payload: Partial<Omit<TrialSession, "id" | "joId" | "findings" | "createdAt">>
+    payload: Partial<Omit<TrialSession, "id" | "joId" | "findings" | "createdAt">>,
+    options?: RequestInit
   ): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-sessions/${sessionId}`, {
+      ...options,
       method: "PATCH",
       body: JSON.stringify(payload),
     });
   },
 
-  async publishTrialSession(sessionId: string, snapshot?: TrialSessionSnapshot): Promise<{ data: TrialSession; message: string }> {
+  async publishTrialSession(
+    sessionId: string,
+    snapshot?: TrialSessionSnapshot,
+    options?: RequestInit
+  ): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-sessions/${sessionId}/publish`, {
+      ...options,
       method: "POST",
       body: JSON.stringify(snapshot ? { snapshot } : {}),
     });
@@ -534,29 +548,41 @@ export const api = {
 
   async duplicateTrialSession(
     sessionId: string,
-    name?: string
+    payload: { id?: string; name?: string; trialDate?: string; updateDate?: string },
+    options?: RequestInit
   ): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-sessions/${sessionId}/duplicate`, {
+      ...options,
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify(payload),
     });
   },
 
-  async deleteTrialSession(sessionId: string): Promise<{ message: string }> {
+  async deleteTrialSession(sessionId: string, options?: RequestInit): Promise<{ message: string }> {
     return request<{ message: string }>(`/trial-sessions/${sessionId}`, {
+      ...options,
       method: "DELETE",
     });
   },
 
-  async addTrialFinding(sessionId: string, payload?: { id?: string }): Promise<{ data: TrialSession; message: string }> {
+  async addTrialFinding(
+    sessionId: string,
+    payload?: {
+      id?: string;
+      entryIds?: { problems?: string; causes?: string; correctiveActions?: string };
+    },
+    options?: RequestInit
+  ): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-sessions/${sessionId}/findings`, {
+      ...options,
       method: "POST",
       body: payload ? JSON.stringify(payload) : undefined,
     });
   },
 
-  async deleteTrialFinding(findingId: string): Promise<{ data: TrialSession; message: string }> {
+  async deleteTrialFinding(findingId: string, options?: RequestInit): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-findings/${findingId}`, {
+      ...options,
       method: "DELETE",
     });
   },
@@ -570,9 +596,11 @@ export const api = {
       targetDate?: string;
       pic?: string;
       status?: string;
-    }
+    },
+    options?: RequestInit
   ): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-findings/${findingId}/entries`, {
+      ...options,
       method: "POST",
       body: JSON.stringify(payload),
     });
@@ -585,47 +613,42 @@ export const api = {
       targetDate?: string;
       pic?: string;
       status?: string;
-    }
+    },
+    options?: RequestInit
   ): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-entries/${entryId}`, {
+      ...options,
       method: "PATCH",
       body: JSON.stringify(payload),
     });
   },
 
-  async deleteTrialEntry(entryId: string): Promise<{ data: TrialSession; message: string }> {
+  async deleteTrialEntry(entryId: string, options?: RequestInit): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-entries/${entryId}`, {
+      ...options,
       method: "DELETE",
     });
   },
 
   async uploadTrialPhoto(
     entryId: string,
-    file: File
+    file: File,
+    photoId?: string,
+    options?: RequestInit
   ): Promise<{ data: TrialEntryPhoto; session: TrialSession; message: string }> {
     const formData = new FormData();
+    if (photoId) formData.append("id", photoId);
     formData.append("photo", file);
 
-    const token = typeof window !== "undefined" ? localStorage.getItem("matrix_auth_token") : null;
-    const res = await fetch(`${API_BASE_URL}/trial-entries/${entryId}/photos`, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: formData,
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Failed to upload photo");
-    }
-
-    return res.json();
+    return request<{ data: TrialEntryPhoto; session: TrialSession; message: string }>(
+      `/trial-entries/${entryId}/photos`,
+      { ...options, method: "POST", body: formData }
+    );
   },
 
-  async deleteTrialPhoto(photoId: string): Promise<{ data: TrialSession; message: string }> {
+  async deleteTrialPhoto(photoId: string, options?: RequestInit): Promise<{ data: TrialSession; message: string }> {
     return request<{ data: TrialSession; message: string }>(`/trial-entry-photos/${photoId}`, {
+      ...options,
       method: "DELETE",
     });
   },
@@ -638,24 +661,10 @@ export const api = {
     const formData = new FormData();
     formData.append("photo", file);
 
-    const token = getAuthToken();
-    const res = await fetch(`${API_BASE_URL}/controls/${controlId}/photos`, {
+    return request<{ data: ProcessPhoto; message: string }>(`/controls/${controlId}/photos`, {
       method: "POST",
-      headers: {
-        Accept: "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
       body: formData,
     });
-
-    if (res.status === 401) handleUnauthorized();
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Upload process photo failed");
-    }
-
-    return res.json();
   },
 
   async deleteControlPhoto(photoId: string): Promise<{ message: string }> {
